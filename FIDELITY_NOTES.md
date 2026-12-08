@@ -33,7 +33,7 @@
 | **フレームワーク** | Nuxt 3 + Vue 3 + Sanity CMS + Theatre.js | Next.js 16 (App Router) + React + TypeScript + Tailwind CSS v4 + Three.js + GSAP ScrollTrigger + Lenis |
 | **専用 3D モデル (`.glb`)** | `computing.glb`, `engineering-orb.glb`, `engineering-orb-gaps.glb`, `eye.glb`, `crypto-inner/outer-sphere-points.glb`, `team-cube.glb`, `team-ball.glb` | 独自アセットのため直リンクせず、各セクションの造形・配色に合わせて Three.js プロシージャルジオメトリ（編組バンド球・金属ジオデシック装甲球・虹彩ガラス球・粒子＋軌道線ガラス球・`InstancedMesh` 脈動キューブ球）で近似再現 |
 | **専用マットキャップ・環境マップ** | `blurry_silver_mirrorball.jpg`, `chrome-ring.png`, `soft-light-env.webp`, `hex-normal.png`, `normalMapSphere.jpg`, `team-orb-env.jpg` | 独自アセットのため、カスタム GLSL シェーダーおよび Three.js `MeshStandardMaterial` / `MeshPhysicalMaterial` + 2灯ライティングで近似再現 |
-| **GPGPU パーティクル数・流体シム** | `65,536` (`256×256`) FBO GPGPU 表面粒子 + `9,216` フレア粒子 + 2D Navier-Stokes `FluidSim` + `EffectComposer`（FXAA / Bloom / DirectionalBloom / Godrays / ChromaticAberration） | 実機・ヘッドレス環境双方で 60fps 描画を維持するため、頂点シェーダー計算による `8,000` 表面カールノイズ粒子 + `2,400` 加算コロナフレア粒子 + マウス連動流体摂動に軽量化 |
+| **GPGPU パーティクル数・流体シム** | `65,536` (`256×256`) FBO GPGPU 表面粒子 + `9,216` フレア粒子 + 2D Navier-Stokes `FluidSim` + `EffectComposer`（FXAA / Bloom / DirectionalBloom / Godrays / ChromaticAberration） | 実機・ヘッドレス環境双方で 60fps 描画を維持するため、頂点シェーダー計算による `24,000` 極細表面カールノイズ粒子 + `6,000` 加算コロナフレア粒子 + 光学ブルーム大気ハロー + マウス連動流体摂動に最適化 |
 | **企業ロゴ SVG** | Sanity CDN (`cdn.sanity.io`) の各社公式ロゴ SVG | 商標・外部CDN依存を避け、社名タイポグラフィ＋幾何学グリフ SVG で表現 |
 | **スクロール遷移シェーダー** | `EffectComposer` 上の `barrelPincushion` UV 歪み＋RGB色収差クロスフェード | 6つの3Dオーブ間の滑らかなスケールクロスフェード＋3色背景シェーダー補間＋カメラ位置補間で表現 |
 

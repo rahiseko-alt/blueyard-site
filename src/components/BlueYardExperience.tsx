@@ -82,8 +82,8 @@ export function BlueYardExperience() {
         window.clearInterval(interval);
         window.setTimeout(() => {
           setPreloaderDone(true);
-          window.setTimeout(() => setHeroRevealed(true), 120);
-        }, 240);
+          setHeroRevealed(true);
+        }, 200);
       } else {
         setLoadProgress(val);
       }
@@ -334,7 +334,10 @@ export function BlueYardExperience() {
           {/* Hero Headline (Centered in top 52vh) */}
           <div className="min-h-screen w-full px-4 md:px-6 flex flex-col">
             <div className="h-[52vh] site-grid items-center">
-              <h1 className="col-span-12 md:col-start-9 md:col-span-16 text-center font-sans font-normal text-[2.4rem] sm:text-[3rem] md:text-[4rem] leading-none tracking-[-0.03em] text-[#090b11]">
+              <h1
+                className="col-span-12 md:col-start-9 md:col-span-16 text-center font-sans font-normal text-[2.4rem] sm:text-[3rem] md:text-[4rem] leading-none tracking-[-0.03em] text-[#090b11]"
+                style={{ textShadow: "0 0 28px rgba(255, 246, 244, 0.75)" }}
+              >
                 <span className="split-line-wrap">
                   <span
                     className={`split-line-inner ${
