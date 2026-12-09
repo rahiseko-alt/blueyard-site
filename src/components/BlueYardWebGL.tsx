@@ -272,6 +272,90 @@ const HERO_FLARE_FRAGMENT = `
   }
 `;
 
+// 2b. HERO LIGHT RIBBONS — 100-Color Continuously Orbiting Luminous Light Bands
+const HERO_RIBBON_VERTEX = `
+  uniform float uTime;
+  uniform vec2 uMouse;
+  attribute vec4 aOrbit;   // x: radius, y: inclination, z: ascendingNode, w: phase
+  attribute vec4 aMotion;  // x: speed, y: arcLen, z: halfWidth, w: waveAmp
+  attribute vec3 aColor;
+  varying vec2 vUv;
+  varying vec3 vColor;
+  varying float vFront;
+
+  vec3 orbitPoint(float theta, vec3 e1, vec3 e2, vec3 e3, float radius, float waveAmp, float phase) {
+    vec3 p = cos(theta) * e1 + sin(theta) * e2 + sin(theta * 2.0 + phase * 3.0) * waveAmp * e3;
+    return normalize(p) * radius;
+  }
+
+  void main() {
+    float u = position.x; // 0..1 along ribbon length (tail -> head)
+    float v = position.y; // -1..1 across ribbon width
+
+    float radius = aOrbit.x;
+    float incl = aOrbit.y + uMouse.y * 0.08;
+    float node = aOrbit.z + uTime * (0.045 + aMotion.x * 0.03) + uMouse.x * 0.12;
+    float phase = aOrbit.w;
+
+    float speed = aMotion.x;
+    float arcLen = aMotion.y;
+    float halfWidth = aMotion.z;
+    float waveAmp = aMotion.w;
+
+    // Build orthonormal orbital plane basis (e1, e2) + normal e3
+    float cn = cos(node);
+    float sn = sin(node);
+    float ci = cos(incl);
+    float si = sin(incl);
+    vec3 e1 = vec3(cn, 0.0, sn);
+    vec3 e2 = vec3(-sn * ci, si, cn * ci);
+    vec3 e3 = vec3(sn * si, ci, -cn * si);
+
+    float theta = phase + uTime * speed + u * arcLen;
+    vec3 center = orbitPoint(theta, e1, e2, e3, radius, waveAmp, phase);
+    vec3 nextPt = orbitPoint(theta + 0.025, e1, e2, e3, radius, waveAmp, phase);
+    vec3 prevPt = orbitPoint(theta - 0.025, e1, e2, e3, radius, waveAmp, phase);
+
+    vec3 tangent = normalize(nextPt - prevPt);
+    vec3 radial = normalize(center);
+    vec3 side = normalize(cross(tangent, radial));
+
+    float taper = smoothstep(0.0, 0.14, u) * smoothstep(1.0, 0.88, u);
+    vec3 pos = center + side * (v * halfWidth * taper);
+
+    vec3 viewRadial = normalize((modelViewMatrix * vec4(radial, 0.0)).xyz);
+    vFront = viewRadial.z;
+    vUv = vec2(u, v);
+    vColor = aColor;
+
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
+  }
+`;
+
+const HERO_RIBBON_FRAGMENT = `
+  varying vec2 vUv;
+  varying vec3 vColor;
+  varying float vFront;
+
+  void main() {
+    float dist = abs(vUv.y);
+    float core = exp(-dist * dist * 9.5);
+    float halo = exp(-dist * dist * 2.2);
+
+    float tailFade = smoothstep(0.0, 0.28, vUv.x);
+    float headFade = smoothstep(1.0, 0.92, vUv.x);
+    float headBoost = 0.52 + 0.48 * pow(vUv.x, 1.35);
+
+    // Stronger brightness on the front hemisphere, softer glow wrapping behind the sphere
+    float depthCue = smoothstep(-0.85, 0.35, vFront) * 0.78 + 0.22;
+
+    vec3 col = mix(vColor * 1.18, vec3(1.0), core * 0.45);
+    float alpha = (halo * 0.34 + core * 0.46) * tailFade * headFade * headBoost * depthCue * 0.56;
+    if (alpha < 0.004) discard;
+    gl_FragColor = vec4(col * alpha, alpha);
+  }
+`;
+
 // 3. SECTION 01 COMPUTING ORB — Translucent Glass Sphere w/ Undulating Silver-Rainbow Ribbed Wave Bands (step_26)
 const COMP_VERTEX = `
   varying vec3 vNormal;
@@ -673,6 +757,123 @@ export function BlueYardWebGL({
       )
     );
 
+    // 100-color continuously orbiting luminous light ribbons wrapping around the hero sphere
+    const RIBBON_COUNT = 100;
+    const RIBBON_SEGS = 96;
+    const vertsPerRibbon = (RIBBON_SEGS + 1) * 2;
+    const totalRibbonVerts = RIBBON_COUNT * vertsPerRibbon;
+    const indicesPerRibbon = RIBBON_SEGS * 6;
+
+    const rPos = new Float32Array(totalRibbonVerts * 3);
+    const rOrbit = new Float32Array(totalRibbonVerts * 4);
+    const rMotion = new Float32Array(totalRibbonVerts * 4);
+    const rColor = new Float32Array(totalRibbonVerts * 3);
+    const rIndices = new Uint32Array(RIBBON_COUNT * indicesPerRibbon);
+
+    // 4 luminous saturation/lightness tiers × 100 evenly-distributed spectral hues = 100 distinct colors
+    const colorTiers: Array<[number, number]> = [
+      [0.98, 0.58], // vivid neon
+      [0.94, 0.50], // rich jewel
+      [0.96, 0.68], // bright luminous pastel
+      [0.95, 0.54], // electric spectral
+    ];
+    const tmpColor = new THREE.Color();
+
+    let vCursor = 0;
+    let iCursor = 0;
+
+    for (let i = 0; i < RIBBON_COUNT; i++) {
+      // Unique color #0..#99 across the full 360-degree spectrum
+      const hue = (i / RIBBON_COUNT + ((i % 4) * 0.003)) % 1.0;
+      const [sat, light] = colorTiers[i % colorTiers.length];
+      tmpColor.setHSL(hue, sat, light);
+
+      // Deterministic well-distributed 3D spherical orbits wrapping from all angles
+      const tNorm = (i + 0.5) / RIBBON_COUNT;
+      const radius = 3.06 + ((i * 37) % RIBBON_COUNT) / RIBBON_COUNT * 0.54;
+      const incl = Math.asin(1 - 2 * tNorm) * 0.92; // -83deg..+83deg full 3D wrap
+      const node = i * goldenAngle;
+      const phase = ((i * 73) % RIBBON_COUNT) / RIBBON_COUNT * Math.PI * 2;
+
+      const dirSign = i % 5 === 0 ? -1 : 1; // mostly swirling together with counter-streams
+      const speed = dirSign * (0.42 + ((i * 29) % RIBBON_COUNT) / RIBBON_COUNT * 0.62);
+      const arcLen = 3.4 + ((i * 43) % RIBBON_COUNT) / RIBBON_COUNT * 2.2; // 195deg..320deg
+      const halfWidth = 0.026 + ((i * 19) % RIBBON_COUNT) / RIBBON_COUNT * 0.036;
+      const waveAmp = 0.06 + ((i * 53) % RIBBON_COUNT) / RIBBON_COUNT * 0.14;
+
+      const baseVertex = vCursor;
+
+      for (let sIdx = 0; sIdx <= RIBBON_SEGS; sIdx++) {
+        const u = sIdx / RIBBON_SEGS;
+        for (let side = 0; side < 2; side++) {
+          const vVal = side === 0 ? -1 : 1;
+          const p3 = vCursor * 3;
+          const p4 = vCursor * 4;
+
+          rPos[p3] = u;
+          rPos[p3 + 1] = vVal;
+          rPos[p3 + 2] = 0;
+
+          rOrbit[p4] = radius;
+          rOrbit[p4 + 1] = incl;
+          rOrbit[p4 + 2] = node;
+          rOrbit[p4 + 3] = phase;
+
+          rMotion[p4] = speed;
+          rMotion[p4 + 1] = arcLen;
+          rMotion[p4 + 2] = halfWidth;
+          rMotion[p4 + 3] = waveAmp;
+
+          rColor[p3] = tmpColor.r;
+          rColor[p3 + 1] = tmpColor.g;
+          rColor[p3 + 2] = tmpColor.b;
+
+          vCursor++;
+        }
+
+        if (sIdx < RIBBON_SEGS) {
+          const a = baseVertex + sIdx * 2;
+          const b = a + 1;
+          const c = a + 2;
+          const d = a + 3;
+          rIndices[iCursor++] = a;
+          rIndices[iCursor++] = b;
+          rIndices[iCursor++] = c;
+          rIndices[iCursor++] = b;
+          rIndices[iCursor++] = d;
+          rIndices[iCursor++] = c;
+        }
+      }
+    }
+
+    const ribbonGeo = track(new THREE.BufferGeometry());
+    ribbonGeo.setAttribute("position", new THREE.BufferAttribute(rPos, 3));
+    ribbonGeo.setAttribute("aOrbit", new THREE.BufferAttribute(rOrbit, 4));
+    ribbonGeo.setAttribute("aMotion", new THREE.BufferAttribute(rMotion, 4));
+    ribbonGeo.setAttribute("aColor", new THREE.BufferAttribute(rColor, 3));
+    ribbonGeo.setIndex(new THREE.BufferAttribute(rIndices, 1));
+
+    const heroRibbonUniforms = {
+      uTime: { value: 0 },
+      uMouse: { value: new THREE.Vector2(0, 0) },
+    };
+    const heroRibbons = new THREE.Mesh(
+      ribbonGeo,
+      track(
+        new THREE.ShaderMaterial({
+          vertexShader: HERO_RIBBON_VERTEX,
+          fragmentShader: HERO_RIBBON_FRAGMENT,
+          uniforms: heroRibbonUniforms,
+          transparent: true,
+          depthWrite: false,
+          side: THREE.DoubleSide,
+          blending: THREE.AdditiveBlending,
+        })
+      )
+    );
+    heroRibbons.frustumCulled = false;
+    landingGroup.add(heroRibbons);
+
     // ------------------------------------------------------------------
     // C. 01 COMPUTING ORB (step_26): Translucent Glass w/ Silver-Rainbow Ribbed Waves
     // ------------------------------------------------------------------
@@ -998,6 +1199,8 @@ export function BlueYardWebGL({
       heroShellUniforms.uMouse.value.copy(curMouse);
       heroFlareUniforms.uTime.value = elapsed;
       heroFlareUniforms.uMouse.value.copy(curMouse);
+      heroRibbonUniforms.uTime.value = elapsed;
+      heroRibbonUniforms.uMouse.value.copy(curMouse);
       compUniforms.uTime.value = elapsed;
       engUniforms.uTime.value = elapsed;
       bioUniforms.uTime.value = elapsed;
