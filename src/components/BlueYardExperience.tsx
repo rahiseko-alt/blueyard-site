@@ -76,7 +76,7 @@ export function BlueYardExperience() {
   const [splineUrl, setSplineUrl] = useState<string>(SPLINE_PRESETS[0].url);
   const [customUrlInput, setCustomUrlInput] = useState("");
   const [showCustomInput, setShowCustomInput] = useState(false);
-  const [riveOpen, setRiveOpen] = useState(true);
+  const [riveOpen, setRiveOpen] = useState(false);
   const lenisRef = useRef<Lenis | null>(null);
 
   // 1. 3D Cube Preloader sequence (000% -> 100%)
@@ -208,14 +208,21 @@ export function BlueYardExperience() {
     scrollToId(targets[nextIdx]);
   };
 
+  const isDarkStage =
+    renderEngine === "spline" && splineUrl === SPLINE_PRESETS[0].url;
+
   return (
-    <div id="top" className="relative min-h-screen text-[#090b11]/80">
+    <div id="top" className={`relative min-h-screen ${isDarkStage ? "text-[#fff6f4]/90" : "text-[#090b11]/80"}`}>
       {/* 1. 3D Rotating Cube Preloader */}
       <CubePreloader progress={loadProgress} done={preloaderDone} />
 
       {/* 2. Fixed Full-Viewport 3D Background (Spline 3D or Three.js GLSL) */}
       {renderEngine === "spline" ? (
-        <SplineStage key={splineUrl} sceneUrl={splineUrl} />
+        <SplineStage
+          key={splineUrl}
+          sceneUrl={splineUrl}
+          activeTheme={activeTheme}
+        />
       ) : (
         <BlueYardWebGL activeTheme={activeTheme} scrollProgress={scrollProgress} />
       )}
@@ -231,7 +238,9 @@ export function BlueYardExperience() {
               scrollToId("#top");
             }}
             aria-label="BlueYard Capital Home"
-            className="pointer-events-auto inline-flex items-center justify-center w-[64px] h-[48px] text-[#090b11] hover:opacity-75 transition-opacity"
+            className={`pointer-events-auto inline-flex items-center justify-center w-[64px] h-[48px] hover:opacity-75 transition-opacity ${
+              isDarkStage ? "text-[#fff6f4]" : "text-[#090b11]"
+            }`}
           >
             <BlueYardLogoSvg className="w-[64px] h-[42px]" />
           </a>
@@ -441,8 +450,14 @@ export function BlueYardExperience() {
           <div className="min-h-screen w-full px-4 md:px-6 flex flex-col">
             <div className="h-[52vh] site-grid items-center">
               <h1
-                className="col-span-12 md:col-start-9 md:col-span-16 text-center font-sans font-normal text-[2.4rem] sm:text-[3rem] md:text-[4rem] leading-none tracking-[-0.03em] text-[#090b11]"
-                style={{ textShadow: "0 0 28px rgba(255, 246, 244, 0.75)" }}
+                className={`col-span-12 md:col-start-9 md:col-span-16 text-center font-sans font-normal text-[2.4rem] sm:text-[3rem] md:text-[4rem] leading-none tracking-[-0.03em] ${
+                  isDarkStage ? "text-[#fff6f4]" : "text-[#090b11]"
+                }`}
+                style={{
+                  textShadow: isDarkStage
+                    ? "0 4px 28px rgba(0, 0, 0, 0.45)"
+                    : "0 0 28px rgba(255, 246, 244, 0.75)",
+                }}
               >
                 <span className="split-line-wrap">
                   <span
