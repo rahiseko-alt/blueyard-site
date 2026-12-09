@@ -62,7 +62,7 @@ export function TeamDial() {
           {/* Decorative circular dial arc on the left */}
           <div
             aria-hidden="true"
-            className="hidden md:block absolute left-[-18vw] top-1/2 -translate-y-1/2 w-[36vw] h-[36vw] rounded-full border border-[#090b11]/12 pointer-events-none"
+            className="hidden md:block absolute left-[-18vw] top-1/2 -translate-y-1/2 w-[36vw] h-[36vw] rounded-full border border-white/15 pointer-events-none"
           />
 
           {/* Radial rotating spokes */}
@@ -91,12 +91,12 @@ export function TeamDial() {
                   }}
                   className="absolute left-0 top-0 -translate-y-1/2 flex items-center gap-3 pl-[18vw] md:pl-[20vw] text-left whitespace-nowrap cursor-pointer transition-opacity duration-150"
                 >
-                  <span className="font-mono text-[0.75rem] tracking-[0.04em] text-[#090b11]/45 w-6">
+                  <span className="font-mono text-[0.75rem] tracking-[0.04em] text-[#fff6f4]/45 w-6">
                     {(idx + 1).toString().padStart(2, "0")}
                   </span>
                   <span
                     className={`font-sans text-[1.45rem] md:text-[2.1rem] tracking-[-0.02em] leading-none transition-colors ${
-                      isFocused ? "text-[#090b11] font-medium" : "text-[#090b11]/65 font-normal"
+                      isFocused ? "text-[#fff6f4] font-medium" : "text-[#fff6f4]/65 font-normal"
                     }`}
                   >
                     {member.name}
@@ -110,12 +110,12 @@ export function TeamDial() {
           </div>
 
           {/* Right-hand active pointer bar showing role & social links */}
-          <div className="hidden md:flex absolute right-6 lg:right-10 top-1/2 -translate-y-1/2 w-[38vw] items-center justify-between border-t border-[#090b11]/25 pt-3">
+          <div className="hidden md:flex absolute right-6 lg:right-10 top-1/2 -translate-y-1/2 w-[38vw] items-center justify-between border-t border-white/25 pt-3">
             <div className="flex flex-col gap-1">
-              <span className="font-mono text-[0.75rem] uppercase tracking-[0.06em] text-[#090b11]/55">
+              <span className="font-mono text-[0.75rem] uppercase tracking-[0.06em] text-[#fff6f4]/55">
                 {activeMember.role}
               </span>
-              <span className="font-sans text-[1.15rem] font-medium text-[#090b11]">
+              <span className="font-sans text-[1.15rem] font-medium text-[#fff6f4]">
                 {activeMember.name} ({activeMember.country})
               </span>
             </div>

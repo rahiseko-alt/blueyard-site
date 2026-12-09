@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 @theme {
-  --color-background: #fff6f4;
+  --color-background: #000000;
   --color-surface: #ffffff;
   --color-ink: #090b11;
   --color-hover: #36363c;
@@ -13,7 +13,7 @@
 
 :root {
   font-size: clamp(10px, 0.8333333vw, 48px);
-  --color-bg: #fff6f4;
+  --color-bg: #000000;
   --color-black: #090b11;
   --color-hover: #36363c;
   --section-gradient: linear-gradient(90deg, #d48291, #d48291, #d48291);
@@ -28,16 +28,16 @@
 }
 
 html {
-  background-color: #fff6f4;
-  color: rgba(9, 11, 17, 0.8);
+  background-color: #000000;
+  color: rgba(255, 246, 244, 0.85);
   font-family: var(--font-instrument-sans), "Helvetica Neue", Arial, sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
 body {
-  background-color: #fff6f4;
-  color: rgba(9, 11, 17, 0.8);
+  background-color: #000000;
+  color: rgba(255, 246, 244, 0.85);
   overflow-x: clip;
 }
 
@@ -51,8 +51,8 @@ html.lenis body {
 }
 
 ::selection {
-  background-color: #090b11;
-  color: #fff6f4;
+  background-color: #fff6f4;
+  color: #090b11;
 }
 
 /* 32-column BlueYard site grid */

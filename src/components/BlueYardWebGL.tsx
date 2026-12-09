@@ -502,7 +502,7 @@ export function BlueYardWebGL({
     const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
     renderer.setPixelRatio(dpr);
     renderer.setSize(window.innerWidth, window.innerHeight);
-    renderer.setClearColor(0xfff6f4, 1);
+    renderer.setClearColor(0x000000, 1);
     renderer.domElement.style.width = "100%";
     renderer.domElement.style.height = "100%";
     renderer.domElement.style.display = "block";
@@ -541,7 +541,7 @@ export function BlueYardWebGL({
     };
 
     // ------------------------------------------------------------------
-    // A. Background Sphere (Yle)
+    // A. Background Sphere (hidden for pure black background)
     // ------------------------------------------------------------------
     const bgUniforms = {
       uTime: { value: 0 },
@@ -565,6 +565,7 @@ export function BlueYardWebGL({
     );
     bgMesh.scale.setScalar(48);
     bgMesh.renderOrder = -1;
+    bgMesh.visible = false;
     scene.add(bgMesh);
 
     // ------------------------------------------------------------------
