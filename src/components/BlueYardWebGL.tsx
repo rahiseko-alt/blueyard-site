@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef } from "react";
 import * as THREE from "three";
+import { PRISM_CUBE_VERTEX, PRISM_CUBE_FRAGMENT } from "./prismCubeShader";
 
 export type WebGLThemeKey =
   | "landing"
@@ -584,7 +585,7 @@ export function BlueYardWebGL({
     const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
     renderer.setPixelRatio(dpr);
     renderer.setSize(window.innerWidth, window.innerHeight);
-    renderer.setClearColor(0x000000, 1);
+    renderer.setClearColor(0x011e42, 1);
     renderer.domElement.style.width = "100%";
     renderer.domElement.style.height = "100%";
     renderer.domElement.style.display = "block";
@@ -651,148 +652,39 @@ export function BlueYardWebGL({
     scene.add(bgMesh);
 
     // ------------------------------------------------------------------
-    // B. HERO ORB: Dark Obsidian Sphere wrapped in 100-Color Orbiting Light Ribbons
+    // B. HERO PRISM CUBE: Ray-Traced Chamfered Dichroic Optical Crystal Cube (IMG_1051)
     // ------------------------------------------------------------------
     const landingGroup = new THREE.Group();
     scene.add(landingGroup);
 
-    const heroCoreUniforms = {
+    const prismUniforms = {
       uTime: { value: 0 },
+      uResolution: {
+        value: new THREE.Vector2(
+          renderer.domElement.width,
+          renderer.domElement.height
+        ),
+      },
       uMouse: { value: new THREE.Vector2(0, 0) },
+      uScroll: { value: 0 },
+      uOpacity: { value: 1 },
     };
-    const heroCore = new THREE.Mesh(
-      track(new THREE.SphereGeometry(2.45, 64, 64)),
+    const prismMesh = new THREE.Mesh(
+      track(new THREE.PlaneGeometry(2, 2)),
       track(
         new THREE.ShaderMaterial({
-          vertexShader: HERO_CORE_VERTEX,
-          fragmentShader: HERO_CORE_FRAGMENT,
-          uniforms: heroCoreUniforms,
-          transparent: false,
-          depthWrite: true,
-        })
-      )
-    );
-    heroCore.renderOrder = 0;
-    landingGroup.add(heroCore);
-
-    // 100-color continuously orbiting luminous light ribbons wrapping around the hero sphere
-    const goldenAngle = Math.PI * (3 - Math.sqrt(5));
-    const RIBBON_COUNT = 100;
-    const RIBBON_SEGS = 96;
-    const vertsPerRibbon = (RIBBON_SEGS + 1) * 2;
-    const totalRibbonVerts = RIBBON_COUNT * vertsPerRibbon;
-    const indicesPerRibbon = RIBBON_SEGS * 6;
-
-    const rPos = new Float32Array(totalRibbonVerts * 3);
-    const rOrbit = new Float32Array(totalRibbonVerts * 4);
-    const rMotion = new Float32Array(totalRibbonVerts * 4);
-    const rColor = new Float32Array(totalRibbonVerts * 3);
-    const rIndices = new Uint32Array(RIBBON_COUNT * indicesPerRibbon);
-
-    // 4 luminous saturation/lightness tiers × 100 evenly-distributed spectral hues = 100 distinct colors
-    const colorTiers: Array<[number, number]> = [
-      [1.0, 0.56], // vivid neon
-      [0.95, 0.50], // rich jewel
-      [0.98, 0.66], // luminous pastel
-      [0.96, 0.54], // electric spectral
-    ];
-    const tmpColor = new THREE.Color();
-
-    let vCursor = 0;
-    let iCursor = 0;
-
-    for (let i = 0; i < RIBBON_COUNT; i++) {
-      // Unique color #0..#99 across the full 360-degree spectrum
-      const hue = (i / RIBBON_COUNT + ((i % 4) * 0.003)) % 1.0;
-      const [sat, light] = colorTiers[i % colorTiers.length];
-      tmpColor.setHSL(hue, sat, light);
-
-      // Deterministic well-distributed 3D spherical orbits wrapping tightly & loosely around r=2.45 sphere
-      const tNorm = (i + 0.5) / RIBBON_COUNT;
-      const radius = 2.58 + ((i * 37) % RIBBON_COUNT) / RIBBON_COUNT * 0.68;
-      const incl = Math.asin(1 - 2 * tNorm) * 0.92; // -83deg..+83deg full 3D wrap
-      const node = i * goldenAngle;
-      const phase = ((i * 73) % RIBBON_COUNT) / RIBBON_COUNT * Math.PI * 2;
-
-      const dirSign = i % 5 === 0 ? -1 : 1; // swirling stream with counter-orbits
-      const speed = dirSign * (0.55 + ((i * 29) % RIBBON_COUNT) / RIBBON_COUNT * 0.7);
-      const arcLen = 2.5 + ((i * 43) % RIBBON_COUNT) / RIBBON_COUNT * 2.3; // 143deg..275deg
-      const halfWidth = 0.044 + ((i * 19) % RIBBON_COUNT) / RIBBON_COUNT * 0.044;
-      const waveAmp = 0.07 + ((i * 53) % RIBBON_COUNT) / RIBBON_COUNT * 0.16;
-
-      const baseVertex = vCursor;
-
-      for (let sIdx = 0; sIdx <= RIBBON_SEGS; sIdx++) {
-        const u = sIdx / RIBBON_SEGS;
-        for (let side = 0; side < 2; side++) {
-          const vVal = side === 0 ? -1 : 1;
-          const p3 = vCursor * 3;
-          const p4 = vCursor * 4;
-
-          rPos[p3] = u;
-          rPos[p3 + 1] = vVal;
-          rPos[p3 + 2] = 0;
-
-          rOrbit[p4] = radius;
-          rOrbit[p4 + 1] = incl;
-          rOrbit[p4 + 2] = node;
-          rOrbit[p4 + 3] = phase;
-
-          rMotion[p4] = speed;
-          rMotion[p4 + 1] = arcLen;
-          rMotion[p4 + 2] = halfWidth;
-          rMotion[p4 + 3] = waveAmp;
-
-          rColor[p3] = tmpColor.r;
-          rColor[p3 + 1] = tmpColor.g;
-          rColor[p3 + 2] = tmpColor.b;
-
-          vCursor++;
-        }
-
-        if (sIdx < RIBBON_SEGS) {
-          const a = baseVertex + sIdx * 2;
-          const b = a + 1;
-          const c = a + 2;
-          const d = a + 3;
-          rIndices[iCursor++] = a;
-          rIndices[iCursor++] = b;
-          rIndices[iCursor++] = c;
-          rIndices[iCursor++] = b;
-          rIndices[iCursor++] = d;
-          rIndices[iCursor++] = c;
-        }
-      }
-    }
-
-    const ribbonGeo = track(new THREE.BufferGeometry());
-    ribbonGeo.setAttribute("position", new THREE.BufferAttribute(rPos, 3));
-    ribbonGeo.setAttribute("aOrbit", new THREE.BufferAttribute(rOrbit, 4));
-    ribbonGeo.setAttribute("aMotion", new THREE.BufferAttribute(rMotion, 4));
-    ribbonGeo.setAttribute("aColor", new THREE.BufferAttribute(rColor, 3));
-    ribbonGeo.setIndex(new THREE.BufferAttribute(rIndices, 1));
-
-    const heroRibbonUniforms = {
-      uTime: { value: 0 },
-      uMouse: { value: new THREE.Vector2(0, 0) },
-    };
-    const heroRibbons = new THREE.Mesh(
-      ribbonGeo,
-      track(
-        new THREE.ShaderMaterial({
-          vertexShader: HERO_RIBBON_VERTEX,
-          fragmentShader: HERO_RIBBON_FRAGMENT,
-          uniforms: heroRibbonUniforms,
+          vertexShader: PRISM_CUBE_VERTEX,
+          fragmentShader: PRISM_CUBE_FRAGMENT,
+          uniforms: prismUniforms,
           transparent: true,
+          depthTest: false,
           depthWrite: false,
-          side: THREE.DoubleSide,
-          blending: THREE.AdditiveBlending,
         })
       )
     );
-    heroRibbons.frustumCulled = false;
-    heroRibbons.renderOrder = 1;
-    landingGroup.add(heroRibbons);
+    prismMesh.frustumCulled = false;
+    prismMesh.renderOrder = 2;
+    landingGroup.add(prismMesh);
 
     // ------------------------------------------------------------------
     // C. 01 COMPUTING ORB (step_26): Translucent Glass w/ Silver-Rainbow Ribbed Waves
@@ -1092,7 +984,11 @@ export function BlueYardWebGL({
       if (!renderer) return;
       camera.aspect = window.innerWidth / window.innerHeight;
       camera.updateProjectionMatrix();
-      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setSize(window.innerWidth, window.innerHeight, false);
+      prismUniforms.uResolution.value.set(
+        renderer.domElement.width,
+        renderer.domElement.height
+      );
     };
 
     window.addEventListener("pointermove", onPointerMove, { passive: true });
@@ -1113,10 +1009,9 @@ export function BlueYardWebGL({
 
       bgUniforms.uTime.value = elapsed;
       bgUniforms.uMouse.value.copy(curMouse);
-      heroCoreUniforms.uTime.value = elapsed;
-      heroCoreUniforms.uMouse.value.copy(curMouse);
-      heroRibbonUniforms.uTime.value = elapsed;
-      heroRibbonUniforms.uMouse.value.copy(curMouse);
+      prismUniforms.uTime.value = elapsed;
+      prismUniforms.uMouse.value.copy(curMouse);
+      prismUniforms.uScroll.value = Math.min(1, s * 5.0);
       compUniforms.uTime.value = elapsed;
       engUniforms.uTime.value = elapsed;
       bioUniforms.uTime.value = elapsed;
@@ -1130,15 +1025,7 @@ export function BlueYardWebGL({
       bgUniforms.uColor3.value.lerp(targetBg3, 0.055);
       bgUniforms.uSatMix.value += (pal.satMix - bgUniforms.uSatMix.value) * 0.055;
 
-      // Hero Sphere sits cleanly below headline immediately and glides upward on scroll
-      const aspect = window.innerWidth / Math.max(1, window.innerHeight);
-      const isPortrait = aspect < 0.85;
-      const heroScroll = Math.min(1, s * 6.5);
-      const baseHeroY = isPortrait ? -0.95 : -0.85;
-      landingGroup.position.y = baseHeroY + heroScroll * 1.4;
-      landingGroup.rotation.y += dt * 0.22;
-
-      // Exact per-section camera framing (portrait-aware so full sphere + 100 ribbons fit on mobile)
+      // Exact per-section camera framing
       let camX = 0;
       let camY = 0;
       let camZ = 11.8;
@@ -1146,7 +1033,7 @@ export function BlueYardWebGL({
       if (theme === "landing") {
         camX = 0;
         camY = 0.1;
-        camZ = isPortrait ? 11.4 / Math.max(aspect, 0.56) : 11.4;
+        camZ = 11.4;
       } else if (theme === "computing") {
         // Orb on RIGHT (step_26)
         camX = -2.1;
@@ -1183,7 +1070,10 @@ export function BlueYardWebGL({
         const targetS = k === theme ? 1 : 0;
         orbScales[k] += (targetS - orbScales[k]) * 0.08;
         const grp = orbMap[k];
-        if (orbScales[k] < 0.005) {
+        if (k === "landing") {
+          prismUniforms.uOpacity.value = orbScales.landing;
+          grp.visible = orbScales.landing >= 0.005;
+        } else if (orbScales[k] < 0.005) {
           grp.visible = false;
         } else {
           grp.visible = true;

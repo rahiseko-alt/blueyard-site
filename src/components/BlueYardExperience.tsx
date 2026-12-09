@@ -185,7 +185,7 @@ export function BlueYardExperience() {
   };
 
   return (
-    <div id="top" className="relative min-h-screen bg-black text-[#fff6f4]/85">
+    <div id="top" className="relative min-h-screen bg-[#011e42] text-[#fff6f4]/85">
 
       {/* 2. Fixed Full-Viewport Three.js WebGL Shader Canvas */}
       <BlueYardWebGL activeTheme={activeTheme} scrollProgress={scrollProgress} />

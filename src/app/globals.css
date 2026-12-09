@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 @theme {
-  --color-background: #000000;
+  --color-background: #011e42;
   --color-surface: #ffffff;
   --color-ink: #090b11;
   --color-hover: #36363c;
@@ -13,7 +13,7 @@
 
 :root {
   font-size: clamp(10px, 0.8333333vw, 48px);
-  --color-bg: #000000;
+  --color-bg: #011e42;
   --color-black: #090b11;
   --color-hover: #36363c;
   --section-gradient: linear-gradient(90deg, #d48291, #d48291, #d48291);
@@ -28,7 +28,7 @@
 }
 
 html {
-  background-color: #000000;
+  background-color: #011e42;
   color: rgba(255, 246, 244, 0.85);
   font-family: var(--font-instrument-sans), "Helvetica Neue", Arial, sans-serif;
   -webkit-font-smoothing: antialiased;
@@ -36,7 +36,7 @@ html {
 }
 
 body {
-  background-color: #000000;
+  background-color: #011e42;
   color: rgba(255, 246, 244, 0.85);
   overflow-x: clip;
 }

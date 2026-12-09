@@ -23,7 +23,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#000000",
+  themeColor: "#011e42",
 };
 
 export default function RootLayout({
@@ -36,7 +36,7 @@ export default function RootLayout({
       lang="en"
       className={`${instrumentSans.variable} ${geistMono.variable} lenis`}
     >
-      <body className="antialiased bg-black text-[#fff6f4]/85">
+      <body className="antialiased bg-[#011e42] text-[#fff6f4]/85">
         {children}
       </body>
     </html>
