@@ -16,7 +16,7 @@ export function PortfolioCard({
       {/* Notched Header Row: left white tab + top-right Geist Mono company name */}
       <div className="by-card__top-row">
         <div className="by-card__tab" />
-        <span className="font-mono font-medium text-[0.75rem] tracking-[0.02em] leading-none uppercase text-[#090b11] pb-1.5 pr-0.5 truncate">
+        <span className="font-mono font-medium text-[0.75rem] tracking-[0.02em] leading-none uppercase text-[#fff6f4]/90 pb-1.5 pr-0.5 truncate">
           {company.name}
         </span>
       </div>

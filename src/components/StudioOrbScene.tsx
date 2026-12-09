@@ -3,178 +3,260 @@
 import React, { useMemo, useRef } from "react";
 import * as THREE from "three";
 import { Canvas, useFrame } from "@react-three/fiber";
-import {
-  Environment,
-  Float,
-  Lightformer,
-  MeshDistortMaterial,
-  MeshTransmissionMaterial,
-  Sparkles,
-} from "@react-three/drei";
+import { Sparkles } from "@react-three/drei";
 import { EffectComposer, Bloom, Noise } from "@react-three/postprocessing";
 
-function FineStardustShell() {
-  const pointsRef = useRef<THREE.Points>(null);
+const STREAM_VERTEX = `
+  varying vec2 vUv;
+  void main() {
+    vUv = uv;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`;
 
-  const { positions, colors } = useMemo(() => {
-    const count = 4200;
+const STREAM_FRAGMENT = `
+  uniform float uTime;
+  uniform float uSpeed;
+  uniform float uOffset;
+  uniform float uRepeats;
+  uniform vec3 uColorHead;
+  uniform vec3 uColorTail;
+  varying vec2 vUv;
+
+  void main() {
+    // Rapidly racing comet-like light packets with silky exponential tails
+    float phase = fract(vUv.x * uRepeats - uTime * uSpeed + uOffset);
+    float tail = pow(phase, 3.8);
+    float head = pow(phase, 22.0);
+
+    // Soft cross-section glow across tube width
+    float tubeCore = sin(vUv.y * 3.14159265);
+    tubeCore = pow(max(tubeCore, 0.0), 0.65);
+
+    vec3 col = mix(uColorTail, uColorHead, clamp(head * 1.4 + tail * 0.45, 0.0, 1.0));
+    // Push HDR intensity > 1.0 so mipmapBlur Bloom creates lush optical light halos
+    col *= (0.45 + tail * 1.65 + head * 3.2);
+
+    float alpha = (0.06 + tail * 0.78 + head * 0.95) * tubeCore;
+    gl_FragColor = vec4(col, alpha);
+  }
+`;
+
+const CORE_VERTEX = `
+  varying vec3 vNormal;
+  varying vec3 vViewPos;
+  void main() {
+    vNormal = normalize(normalMatrix * normal);
+    vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+    vViewPos = -mvPos.xyz;
+    gl_Position = projectionMatrix * mvPos;
+  }
+`;
+
+const CORE_FRAGMENT = `
+  varying vec3 vNormal;
+  varying vec3 vViewPos;
+  void main() {
+    vec3 N = normalize(vNormal);
+    vec3 V = normalize(vViewPos);
+    float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.0);
+    vec3 core = vec3(0.03, 0.03, 0.06);
+    vec3 rim = vec3(0.45, 0.36, 0.85) * fresnel * 0.65;
+    gl_FragColor = vec4(core + rim, 0.92);
+  }
+`;
+
+interface StreamSpec {
+  geometry: THREE.TubeGeometry;
+  uniforms: {
+    uTime: { value: number };
+    uSpeed: { value: number };
+    uOffset: { value: number };
+    uRepeats: { value: number };
+    uColorHead: { value: THREE.Color };
+    uColorTail: { value: THREE.Color };
+  };
+  rotSpeed: [number, number, number];
+}
+
+function SwirlingLightSphere({ scrollProgress }: { scrollProgress: number }) {
+  const groupRef = useRef<THREE.Group>(null);
+  const scrollRef = useRef(scrollProgress);
+  scrollRef.current = scrollProgress;
+
+  const streams = useMemo<StreamSpec[]>(() => {
+    const list: StreamSpec[] = [];
+    const total = 78;
+    const headPalette = [
+      new THREE.Color("#FFF7EB"),
+      new THREE.Color("#FFE4C4"),
+      new THREE.Color("#E4F9FF"),
+      new THREE.Color("#F3E8FF"),
+    ];
+    const tailPalette = [
+      new THREE.Color("#FF6B4A"), // Luminous coral-amber
+      new THREE.Color("#7B61FF"), // Electric indigo-violet
+      new THREE.Color("#38E8FF"), // Crisp cyan
+      new THREE.Color("#FF89C0"), // Rose-magenta
+      new THREE.Color("#FFB86C"), // Warm gold
+    ];
+
+    for (let i = 0; i < total; i++) {
+      const layer = i % 3;
+      const baseRadius = 2.08 + layer * 0.24 + ((i * 17) % 10) * 0.015;
+      const tiltX = ((i * 2.39996) % (Math.PI * 2));
+      const tiltZ = ((i * 1.17) % Math.PI) - Math.PI * 0.5;
+      const waveFreq = 2 + (i % 4);
+      const waveAmp = 0.08 + (i % 3) * 0.055;
+      const segs = 96;
+      const pts: THREE.Vector3[] = [];
+
+      const q = new THREE.Quaternion().setFromEuler(
+        new THREE.Euler(tiltX, (i * 0.43) % (Math.PI * 2), tiltZ)
+      );
+
+      for (let s = 0; s < segs; s++) {
+        const a = (s / segs) * Math.PI * 2;
+        const lat = Math.sin(a * waveFreq + i) * waveAmp;
+        const r = baseRadius + Math.cos(a * (waveFreq + 1)) * 0.04;
+        const v = new THREE.Vector3(
+          Math.cos(a) * Math.cos(lat) * r,
+          Math.sin(lat) * r,
+          Math.sin(a) * Math.cos(lat) * r
+        ).applyQuaternion(q);
+        pts.push(v);
+      }
+
+      const curve = new THREE.CatmullRomCurve3(pts, true);
+      const thickness = layer === 0 ? 0.0075 : layer === 1 ? 0.0105 : 0.006;
+      const geometry = new THREE.TubeGeometry(curve, 110, thickness, 5, true);
+
+      const dir = i % 2 === 0 ? 1 : -1;
+      list.push({
+        geometry,
+        uniforms: {
+          uTime: { value: 0 },
+          uSpeed: { value: dir * (0.28 + ((i * 31) % 100) / 140) },
+          uOffset: { value: (i * 0.37) % 1.0 },
+          uRepeats: { value: 1 + (i % 3) },
+          uColorHead: { value: headPalette[i % headPalette.length] },
+          uColorTail: { value: tailPalette[i % tailPalette.length] },
+        },
+        rotSpeed: [
+          dir * 0.025,
+          dir * (0.04 + (layer * 0.02)),
+          0.012,
+        ],
+      });
+    }
+    return list;
+  }, []);
+
+  // Fine orbiting stardust in the slipstream
+  const dustGeo = useMemo(() => {
+    const count = 2400;
     const pos = new Float32Array(count * 3);
-    const col = new Float32Array(count * 3);
     const golden = Math.PI * (3 - Math.sqrt(5));
-    const cCoral = new THREE.Color("#E84D3D");
-    const cPeach = new THREE.Color("#FF9E7D");
-    const cWhite = new THREE.Color("#FFFDF9");
-
     for (let i = 0; i < count; i++) {
       const y = 1 - (i / (count - 1)) * 2;
       const rAtY = Math.sqrt(Math.max(0, 1 - y * y));
       const theta = golden * i;
-      const r = 2.66 + (Math.random() - 0.35) * 0.28;
+      const r = 2.15 + Math.random() * 0.95;
       pos[i * 3] = Math.cos(theta) * rAtY * r;
       pos[i * 3 + 1] = y * r;
       pos[i * 3 + 2] = Math.sin(theta) * rAtY * r;
-
-      const pick = Math.random();
-      const chosen = pick > 0.62 ? cWhite : pick > 0.25 ? cPeach : cCoral;
-      col[i * 3] = chosen.r;
-      col[i * 3 + 1] = chosen.g;
-      col[i * 3 + 2] = chosen.b;
     }
-    return { positions: pos, colors: col };
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+    return geo;
   }, []);
 
-  useFrame((state, delta) => {
-    if (!pointsRef.current) return;
-    pointsRef.current.rotation.y += delta * 0.055;
-    pointsRef.current.rotation.x = Math.sin(state.clock.elapsedTime * 0.2) * 0.08;
-  });
-
-  return (
-    <points ref={pointsRef}>
-      <bufferGeometry>
-        <bufferAttribute attach="attributes-position" args={[positions, 3]} />
-        <bufferAttribute attach="attributes-color" args={[colors, 3]} />
-      </bufferGeometry>
-      <pointsMaterial
-        size={0.024}
-        vertexColors
-        transparent
-        opacity={0.78}
-        sizeAttenuation
-        depthWrite={false}
-      />
-    </points>
-  );
-}
-
-function HeroOpalescentOrb({ scrollProgress }: { scrollProgress: number }) {
-  const groupRef = useRef<THREE.Group>(null);
-  const coreRef = useRef<THREE.Mesh>(null);
-  const scrollRef = useRef(scrollProgress);
-  scrollRef.current = scrollProgress;
+  const dustRef = useRef<THREE.Points>(null);
 
   useFrame((state, delta) => {
-    const t = state.clock.elapsedTime;
+    const elapsed = state.clock.elapsedTime;
     const s = scrollRef.current;
 
-    if (groupRef.current) {
-      // Rise from bottom edge like blueyard.com hero, then glide gently upward on scroll
-      const targetY = THREE.MathUtils.lerp(-2.15, 0.45, Math.min(1, s * 1.45));
-      const targetX = state.pointer.x * 0.35;
-      const targetZ = THREE.MathUtils.lerp(0, -1.2, Math.min(1, s * 1.3));
+    streams.forEach((st) => {
+      st.uniforms.uTime.value = elapsed;
+    });
 
-      groupRef.current.position.x += (targetX - groupRef.current.position.x) * 0.05;
+    if (groupRef.current) {
+      // Positioned gracefully below the hero headline, gliding up & expanding slightly on scroll
+      const targetY = THREE.MathUtils.lerp(-1.15, 0.25, Math.min(1, s * 1.4));
+      const targetZ = THREE.MathUtils.lerp(0, -1.4, Math.min(1, s * 1.2));
+      const targetScale = THREE.MathUtils.lerp(1.0, 1.18, Math.min(1, s * 1.2));
+
+      groupRef.current.position.x +=
+        (state.pointer.x * 0.45 - groupRef.current.position.x) * 0.05;
       groupRef.current.position.y +=
-        (targetY + state.pointer.y * 0.18 - groupRef.current.position.y) * 0.05;
+        (targetY + state.pointer.y * 0.25 - groupRef.current.position.y) * 0.05;
       groupRef.current.position.z += (targetZ - groupRef.current.position.z) * 0.05;
 
-      groupRef.current.rotation.y += delta * 0.08;
+      const curS = groupRef.current.scale.x;
+      const nextS = curS + (targetScale - curS) * 0.05;
+      groupRef.current.scale.setScalar(nextS);
+
+      groupRef.current.rotation.y += delta * 0.16;
       groupRef.current.rotation.x +=
-        (state.pointer.y * 0.14 - groupRef.current.rotation.x) * 0.04;
+        (state.pointer.y * 0.22 - groupRef.current.rotation.x) * 0.04;
     }
 
-    if (coreRef.current) {
-      coreRef.current.rotation.y = -t * 0.18;
-      coreRef.current.rotation.z = t * 0.11;
+    if (dustRef.current) {
+      dustRef.current.rotation.y -= delta * 0.11;
+      dustRef.current.rotation.z += delta * 0.04;
     }
   });
 
   return (
-    <group ref={groupRef} position={[0, -2.15, 0]}>
-      <Float speed={1.1} rotationIntensity={0.12} floatIntensity={0.18}>
-        {/* 1. Inner Luminous Coral-Peach Organic Core */}
-        <mesh ref={coreRef} scale={1.85}>
-          <icosahedronGeometry args={[1, 24]} />
-          <MeshDistortMaterial
-            color="#FF6F5E"
-            emissive="#FF8666"
-            emissiveIntensity={1.15}
-            roughness={0.22}
-            metalness={0.05}
-            distort={0.34}
-            speed={1.8}
-            toneMapped={false}
-          />
-        </mesh>
+    <group ref={groupRef} position={[0, -1.15, 0]}>
+      {/* Subtle dark gravitational inner core for 3D front/back depth separation */}
+      <mesh>
+        <sphereGeometry args={[1.94, 48, 48]} />
+        <shaderMaterial
+          vertexShader={CORE_VERTEX}
+          fragmentShader={CORE_FRAGMENT}
+          transparent
+        />
+      </mesh>
 
-        {/* 2. Secondary Warm Amber-Rose Subsurface Cloud */}
-        <mesh scale={2.15} rotation={[0.4, 0.8, 0.2]}>
-          <icosahedronGeometry args={[1, 16]} />
-          <MeshDistortMaterial
-            color="#FFC5A8"
-            emissive="#FFB190"
-            emissiveIntensity={0.45}
-            roughness={0.35}
+      {/* 78 Swirling Luminous Light-Stream Filaments */}
+      {streams.map((st, idx) => (
+        <mesh key={idx} geometry={st.geometry}>
+          <shaderMaterial
+            vertexShader={STREAM_VERTEX}
+            fragmentShader={STREAM_FRAGMENT}
+            uniforms={st.uniforms}
             transparent
-            opacity={0.48}
-            distort={0.24}
-            speed={1.2}
+            depthWrite={false}
+            blending={THREE.AdditiveBlending}
+            side={THREE.DoubleSide}
           />
         </mesh>
+      ))}
 
-        {/* 3. Outer Photorealistic Optical Glass Shell (Real Refraction + Chromatic Dispersion) */}
-        <mesh scale={2.65}>
-          <sphereGeometry args={[1, 96, 96]} />
-          <MeshTransmissionMaterial
-            backside
-            samples={8}
-            resolution={512}
-            transmission={0.96}
-            roughness={0.07}
-            thickness={1.85}
-            ior={1.32}
-            chromaticAberration={0.14}
-            anisotropy={0.25}
-            distortion={0.28}
-            distortionScale={0.45}
-            temporalDistortion={0.14}
-            attenuationDistance={2.8}
-            attenuationColor="#FFB09B"
-            color="#FFF7F4"
-          />
-        </mesh>
-
-        {/* 4. Ultra-Fine Fibonacci Stippled Stardust Shell */}
-        <FineStardustShell />
-
-        {/* 5. Softly Floating Rim Sparkles (White & Coral Gold) */}
-        <Sparkles
-          count={140}
-          scale={6.4}
-          size={2.6}
-          speed={0.32}
-          opacity={0.85}
-          color="#FFFDF8"
+      {/* Slipstream Stardust Particles */}
+      <points ref={dustRef} geometry={dustGeo}>
+        <pointsMaterial
+          color="#E8F2FF"
+          size={0.022}
+          transparent
+          opacity={0.55}
+          sizeAttenuation
+          depthWrite={false}
+          blending={THREE.AdditiveBlending}
         />
-        <Sparkles
-          count={90}
-          scale={5.8}
-          size={2.2}
-          speed={0.28}
-          opacity={0.75}
-          color="#FF7C66"
-        />
-      </Float>
+      </points>
+
+      {/* Outer Ambient Light Sparks */}
+      <Sparkles
+        count={110}
+        scale={7.2}
+        size={2.2}
+        speed={0.4}
+        opacity={0.75}
+        color="#FFF2DF"
+      />
     </group>
   );
 }
@@ -186,75 +268,30 @@ export function StudioOrbScene({ scrollProgress }: { scrollProgress: number }) {
       className="fixed inset-0 z-0 pointer-events-none"
       style={{
         background:
-          "radial-gradient(ellipse 85% 70% at 50% 78%, #FFE2D2 0%, #FFF1E8 42%, #FFF6F4 100%)",
+          "radial-gradient(ellipse 80% 70% at 50% 62%, #171329 0%, #0b0b14 55%, #06060a 100%)",
       }}
     >
       <Canvas
         dpr={[1, 1.5]}
-        camera={{ position: [0, 0.35, 9.2], fov: 38 }}
+        camera={{ position: [0, 0.25, 8.8], fov: 40 }}
         gl={{
           antialias: true,
           alpha: true,
           powerPreference: "high-performance",
           toneMapping: THREE.ACESFilmicToneMapping,
-          toneMappingExposure: 1.06,
+          toneMappingExposure: 1.1,
         }}
       >
-        {/* Studio Key & Rim Lights */}
-        <ambientLight intensity={0.9} color="#FFF4EC" />
-        <directionalLight position={[5, 7, 6]} intensity={2.2} color="#FFF0DC" />
-        <directionalLight position={[-6, 2, 4]} intensity={1.4} color="#FFAE9E" />
-        <pointLight position={[0, -2, 4]} intensity={1.8} color="#FF7B63" />
+        <SwirlingLightSphere scrollProgress={scrollProgress} />
 
-        {/* Procedural Studio Softbox HDRI Environment (Real Glass Reflections) */}
-        <Environment resolution={256} frames={1}>
-          <group rotation={[-Math.PI / 3, 0, 0]}>
-            <Lightformer
-              form="rect"
-              intensity={3.5}
-              color="#FFF4E4"
-              position={[0, 6, 4]}
-              scale={[12, 4, 1]}
-              target={[0, 0, 0]}
-            />
-            <Lightformer
-              form="circle"
-              intensity={4.2}
-              color="#FFA494"
-              position={[-7, 2, 2]}
-              scale={6}
-              target={[0, 0, 0]}
-            />
-            <Lightformer
-              form="circle"
-              intensity={3.0}
-              color="#E2DAFF"
-              position={[7, 3, -2]}
-              scale={6}
-              target={[0, 0, 0]}
-            />
-            <Lightformer
-              form="ring"
-              intensity={2.6}
-              color="#FFD5B8"
-              position={[0, -5, 2]}
-              scale={10}
-              target={[0, 0, 0]}
-            />
-          </group>
-        </Environment>
-
-        <HeroOpalescentOrb scrollProgress={scrollProgress} />
-
-        {/* Cinema Post-Processing: Optical Bloom + Subtle Film Grain */}
         <EffectComposer multisampling={0}>
           <Bloom
             mipmapBlur
-            luminanceThreshold={0.85}
-            intensity={0.72}
-            radius={0.72}
+            luminanceThreshold={0.35}
+            intensity={1.35}
+            radius={0.78}
           />
-          <Noise opacity={0.025} />
+          <Noise opacity={0.028} />
         </EffectComposer>
       </Canvas>
     </div>

@@ -171,11 +171,11 @@ export function BlueYardExperience() {
   };
 
   return (
-    <div id="top" className="relative min-h-screen text-[#090b11]/85">
+    <div id="top" className="relative min-h-screen text-[#fff6f4]/85">
       {/* 1. 3D Rotating Cube Preloader */}
       <CubePreloader progress={loadProgress} done={preloaderDone} />
 
-      {/* 2. Studio-Grade R3F + Drei + Postprocessing Opalescent Glass Orb */}
+      {/* 2. Swirling Luminous Light-Stream Sphere (R3F + Custom GLSL + Bloom) */}
       <StudioOrbScene scrollProgress={scrollProgress} />
 
       {/* 3. Pure Minimalist Fixed Header */}
@@ -188,7 +188,7 @@ export function BlueYardExperience() {
               scrollToId("#top");
             }}
             aria-label="BlueYard Capital Home"
-            className="pointer-events-auto inline-flex items-center justify-center w-[64px] h-[48px] text-[#090b11] hover:opacity-75 transition-opacity"
+            className="pointer-events-auto inline-flex items-center justify-center w-[64px] h-[48px] text-[#fff6f4] hover:opacity-75 transition-opacity"
           >
             <BlueYardLogoSvg className="w-[64px] h-[42px]" />
           </a>
@@ -201,10 +201,10 @@ export function BlueYardExperience() {
               aria-controls="blueyard-nav-dropdown"
               aria-label={menuOpen ? "Close navigation menu" : "Open navigation menu"}
               onClick={() => setMenuOpen((o) => !o)}
-              className={`relative z-20 flex items-center justify-center w-[48px] h-[48px] border border-[#090b11]/15 transition-colors duration-200 cursor-pointer ${
+              className={`relative z-20 flex items-center justify-center w-[48px] h-[48px] border border-white/20 transition-colors duration-200 cursor-pointer ${
                 menuOpen
                   ? "bg-[#36363c] text-white"
-                  : "bg-white text-[#090b11] hover:bg-[#36363c] hover:text-white"
+                  : "bg-white/95 text-[#090b11] hover:bg-[#36363c] hover:text-white"
               }`}
             >
               <HamburgerIcon open={menuOpen} />
@@ -286,10 +286,13 @@ export function BlueYardExperience() {
           aria-label="Introduction"
           className="gradient-header pb-24"
         >
-          {/* Full-Viewport Hero — Airy Upper Headline over Rising Opalescent Glass Sphere */}
+          {/* Full-Viewport Hero — Crisp Headline above Swirling Light-Stream Sphere */}
           <div className="min-h-screen w-full px-4 md:px-6 flex flex-col">
-            <div className="h-[46vh] site-grid items-center">
-              <h1 className="col-span-12 md:col-start-7 md:col-span-20 text-center font-sans font-normal text-[2.4rem] sm:text-[3.2rem] md:text-[4rem] leading-none tracking-[-0.03em] text-[#090b11]">
+            <div className="h-[40vh] site-grid items-center">
+              <h1
+                className="col-span-12 md:col-start-7 md:col-span-20 text-center font-sans font-normal text-[2.4rem] sm:text-[3.2rem] md:text-[4rem] leading-none tracking-[-0.03em] text-[#fff6f4]"
+                style={{ textShadow: "0 4px 36px rgba(0, 0, 0, 0.55)" }}
+              >
                 <span className="split-line-wrap">
                   <span
                     className={`split-line-inner ${
@@ -306,7 +309,7 @@ export function BlueYardExperience() {
           {/* Right-Aligned Thesis Statement */}
           <div className="min-h-[75vh] w-full px-4 md:px-6 site-grid content-end pb-20 mb-[16vh]">
             <div className="col-span-12 md:col-start-20 md:col-span-11 space-y-8">
-              <p className="font-sans font-medium text-[1.45rem] md:text-[2rem] leading-[1.2] tracking-[-0.01em] text-[#090b11]/88">
+              <p className="font-sans font-medium text-[1.45rem] md:text-[2rem] leading-[1.2] tracking-[-0.01em] text-[#fff6f4]/90">
                 The world feels full of potential, yet completely off its axis.
                 The band of possible outcomes has widened, and the margin for
                 error is deadly sharp. At BlueYard, we invest in only two kinds
@@ -317,7 +320,7 @@ export function BlueYardExperience() {
                 <Link
                   href="/manifesto"
                   id="read-manifesto-cta"
-                  className="inline-flex items-center gap-3 px-5 py-3 bg-white/95 border border-[#090b11]/20 font-mono text-[0.875rem] font-medium uppercase tracking-[0.04em] text-[#090b11] hover:bg-[#090b11] hover:text-white transition-colors"
+                  className="inline-flex items-center gap-3 px-5 py-3 bg-white/95 border border-white/30 font-mono text-[0.875rem] font-medium uppercase tracking-[0.04em] text-[#090b11] hover:bg-[#ff6b4a] hover:border-[#ff6b4a] hover:text-white transition-colors"
                 >
                   <span>Read the manifesto</span>
                   <span aria-hidden="true">→</span>
@@ -329,7 +332,7 @@ export function BlueYardExperience() {
           {/* Selected Track Record Highlights (12 Staggered Notched Cards) */}
           <div id="highlights" className="w-full px-4 md:px-6 py-[14vh]">
             <div className="site-grid mb-14">
-              <h2 className="col-span-12 md:col-start-9 md:col-span-16 text-center font-mono font-medium text-[0.95rem] md:text-[1rem] tracking-[0.04em] leading-none uppercase text-[#090b11]">
+              <h2 className="col-span-12 md:col-start-9 md:col-span-16 text-center font-mono font-medium text-[0.95rem] md:text-[1rem] tracking-[0.06em] leading-none uppercase text-[#fff6f4]">
                 Selected Track Record Highlights
               </h2>
             </div>
@@ -344,12 +347,12 @@ export function BlueYardExperience() {
           {/* Closing Statement & Footer */}
           <div className="w-full px-4 md:px-6 pt-[14vh] pb-16 site-grid">
             <div className="col-span-12 md:col-start-9 md:col-span-16 flex flex-col items-center text-center gap-6">
-              <p className="font-sans font-normal text-[2rem] md:text-[3rem] leading-[1.1] tracking-[-0.025em] text-[#090b11]">
+              <p className="font-sans font-normal text-[2rem] md:text-[3rem] leading-[1.1] tracking-[-0.025em] text-[#fff6f4]">
                 N-of-1 visions for an era of Black Swans.
               </p>
               <Link
                 href="/manifesto"
-                className="group inline-flex flex-col items-center gap-4 font-mono text-[0.875rem] font-medium uppercase tracking-[0.04em] text-[#090b11]"
+                className="group inline-flex flex-col items-center gap-4 font-mono text-[0.875rem] font-medium uppercase tracking-[0.04em] text-[#fff6f4]"
               >
                 <span className="button-underline">Read the full manifesto</span>
                 <PixelChevronDown className="w-5 h-7 group-hover:translate-y-1.5 transition-transform duration-300" />
@@ -357,20 +360,20 @@ export function BlueYardExperience() {
             </div>
           </div>
 
-          <div className="px-4 md:px-6 pt-12 site-grid items-center gap-y-8 border-t border-[#090b11]/12">
-            <div className="col-span-12 md:col-start-3 md:col-span-14 flex flex-wrap items-center gap-6 font-mono text-[0.8rem] uppercase tracking-[0.04em] text-[#090b11]/70">
+          <div className="px-4 md:px-6 pt-12 site-grid items-center gap-y-8 border-t border-white/15">
+            <div className="col-span-12 md:col-start-3 md:col-span-14 flex flex-wrap items-center gap-6 font-mono text-[0.8rem] uppercase tracking-[0.04em] text-[#fff6f4]/65">
               <span>© BlueYard Capital</span>
-              <Link href="/manifesto" className="button-underline text-[#090b11]">
+              <Link href="/manifesto" className="button-underline text-[#fff6f4]">
                 Manifesto
               </Link>
-              <Link href="/legal" className="button-underline text-[#090b11]">
+              <Link href="/legal" className="button-underline text-[#fff6f4]">
                 Legal Notice
               </Link>
               <a
                 href="https://x.com/blueyard"
                 target="_blank"
                 rel="noreferrer"
-                className="button-underline text-[#090b11]"
+                className="button-underline text-[#fff6f4]"
               >
                 X / Twitter
               </a>
@@ -383,10 +386,10 @@ export function BlueYardExperience() {
                 onClick={() => scrollToId("#top")}
                 className="group inline-flex items-center gap-4 cursor-pointer"
               >
-                <span className="font-mono text-[0.85rem] font-medium uppercase tracking-[0.05em] text-[#090b11]">
+                <span className="font-mono text-[0.85rem] font-medium uppercase tracking-[0.05em] text-[#fff6f4]">
                   Back to top
                 </span>
-                <span className="w-[48px] h-[48px] bg-white border border-[#090b11]/25 flex items-center justify-center text-[#090b11] group-hover:bg-[#090b11] group-hover:text-white transition-colors">
+                <span className="w-[48px] h-[48px] bg-white/95 border border-white/30 flex items-center justify-center text-[#090b11] group-hover:bg-[#ff6b4a] group-hover:border-[#ff6b4a] group-hover:text-white transition-colors">
                   <ArrowUpIcon className="w-4 h-4" />
                 </span>
               </button>
