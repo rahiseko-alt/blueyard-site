@@ -142,28 +142,25 @@ const HERO_CORE_FRAGMENT = `
     vec3 N = normalize(vNormal);
     vec3 V = normalize(vViewPos);
     float ndv = max(dot(N, V), 0.0);
-    float fresnel = pow(1.0 - ndv, 2.2);
+    float fresnel = pow(1.0 - ndv, 3.2);
 
-    vec3 p = vLocalPos * 1.8 + vec3(uTime * 0.12, -uTime * 0.09, uTime * 0.1) + vec3(uMouse * 0.2, 0.0);
+    vec3 p = vLocalPos * 1.5 + vec3(uTime * 0.08, -uTime * 0.06, uTime * 0.07) + vec3(uMouse * 0.15, 0.0);
     float n1 = snoise(p) * 0.5 + 0.5;
-    float n2 = snoise(p * 2.3 + vec3(1.7, 3.2, -uTime * 0.14)) * 0.5 + 0.5;
 
-    // Bright translucent pastel peach, warm cream-gold & coral-pink
-    vec3 creamGold = vec3(1.0, 0.92, 0.80);
-    vec3 peach = vec3(1.0, 0.71, 0.62);
-    vec3 coralPink = vec3(0.97, 0.49, 0.48);
-    vec3 pearlescentRim = vec3(1.0, 0.95, 0.92);
+    // Deep obsidian-black sphere core with subtle glossy sheen & soft rim so 100 light ribbons pop
+    vec3 deepCore = vec3(0.015, 0.018, 0.032);
+    vec3 sheenCol = vec3(0.06, 0.07, 0.12);
+    vec3 rimCol = vec3(0.28, 0.34, 0.55);
 
-    vec3 col = mix(creamGold, peach, smoothstep(0.18, 0.85, n1 * 0.65 + (1.0 - ndv) * 0.45));
-    col = mix(col, coralPink, smoothstep(0.35, 0.92, n2 * 0.7 + fresnel * 0.55) * 0.72);
-    // Warm top-left illumination
-    float key = max(dot(N, normalize(vec3(-0.35, 0.75, 0.65))), 0.0);
-    col = mix(col, creamGold, key * 0.38);
-    // Soft opalescent rim melting smoothly into the background
-    col = mix(col, pearlescentRim, pow(fresnel, 1.7) * 0.72);
+    vec3 L = normalize(vec3(-0.4, 0.75, 0.65));
+    vec3 H = normalize(L + V);
+    float spec = pow(max(dot(N, H), 0.0), 42.0);
 
-    float edgeAlpha = smoothstep(0.0, 0.22, ndv) * 0.92;
-    gl_FragColor = vec4(col, edgeAlpha);
+    vec3 col = mix(deepCore, sheenCol, n1 * 0.35 + max(dot(N, L), 0.0) * 0.25);
+    col += rimCol * fresnel * 0.75;
+    col += vec3(0.75, 0.82, 1.0) * spec * 0.22;
+
+    gl_FragColor = vec4(col, 1.0);
   }
 `;
 
@@ -339,20 +336,21 @@ const HERO_RIBBON_FRAGMENT = `
 
   void main() {
     float dist = abs(vUv.y);
-    float core = exp(-dist * dist * 9.5);
-    float halo = exp(-dist * dist * 2.2);
+    float core = exp(-dist * dist * 8.0);
+    float halo = exp(-dist * dist * 1.9);
 
-    float tailFade = smoothstep(0.0, 0.28, vUv.x);
-    float headFade = smoothstep(1.0, 0.92, vUv.x);
-    float headBoost = 0.52 + 0.48 * pow(vUv.x, 1.35);
+    float tailFade = smoothstep(0.0, 0.25, vUv.x);
+    float headFade = smoothstep(1.0, 0.91, vUv.x);
+    float headBoost = 0.55 + 0.45 * pow(vUv.x, 1.3);
 
-    // Stronger brightness on the front hemisphere, softer glow wrapping behind the sphere
-    float depthCue = smoothstep(-0.85, 0.35, vFront) * 0.78 + 0.22;
+    // Subtle front/back shading; depth buffer on the solid core sphere handles true 3D occlusion
+    float depthCue = smoothstep(-0.9, 0.4, vFront) * 0.45 + 0.55;
 
-    vec3 col = mix(vColor * 1.18, vec3(1.0), core * 0.45);
-    float alpha = (halo * 0.34 + core * 0.46) * tailFade * headFade * headBoost * depthCue * 0.56;
-    if (alpha < 0.004) discard;
-    gl_FragColor = vec4(col * alpha, alpha);
+    // Bright colored ribbon with luminous white-tinted core; do NOT premultiply alpha under AdditiveBlending
+    vec3 col = mix(vColor * 1.15, vec3(1.0), core * 0.36);
+    float alpha = clamp((halo * 0.48 + core * 0.85) * tailFade * headFade * headBoost * depthCue * 0.78, 0.0, 1.0);
+    if (alpha < 0.01) discard;
+    gl_FragColor = vec4(col, alpha);
   }
 `;
 
@@ -653,7 +651,7 @@ export function BlueYardWebGL({
     scene.add(bgMesh);
 
     // ------------------------------------------------------------------
-    // B. HERO ORB (step_6_shot_1): Pastel Peach-Coral Dome rising from bottom
+    // B. HERO ORB: Dark Obsidian Sphere wrapped in 100-Color Orbiting Light Ribbons
     // ------------------------------------------------------------------
     const landingGroup = new THREE.Group();
     scene.add(landingGroup);
@@ -663,101 +661,22 @@ export function BlueYardWebGL({
       uMouse: { value: new THREE.Vector2(0, 0) },
     };
     const heroCore = new THREE.Mesh(
-      track(new THREE.SphereGeometry(3.0, 64, 64)),
+      track(new THREE.SphereGeometry(2.45, 64, 64)),
       track(
         new THREE.ShaderMaterial({
           vertexShader: HERO_CORE_VERTEX,
           fragmentShader: HERO_CORE_FRAGMENT,
           uniforms: heroCoreUniforms,
-          transparent: true,
-          depthWrite: false,
+          transparent: false,
+          depthWrite: true,
         })
       )
     );
+    heroCore.renderOrder = 0;
     landingGroup.add(heroCore);
 
-    // 28,000 fine stippled crimson-coral & white glitter specks
-    const shellCount = 28000;
-    const shellPos = new Float32Array(shellCount * 3);
-    const shellSeed = new Float32Array(shellCount);
-    const shellSize = new Float32Array(shellCount);
-    const goldenAngle = Math.PI * (3 - Math.sqrt(5));
-    for (let i = 0; i < shellCount; i++) {
-      const y = 1 - (i / (shellCount - 1)) * 2;
-      const rAtY = Math.sqrt(Math.max(0, 1 - y * y));
-      const theta = goldenAngle * i;
-      shellPos[i * 3] = Math.cos(theta) * rAtY * 3.01;
-      shellPos[i * 3 + 1] = y * 3.01;
-      shellPos[i * 3 + 2] = Math.sin(theta) * rAtY * 3.01;
-      shellSeed[i] = Math.random();
-      shellSize[i] = 1.0 + Math.random() * 1.9;
-    }
-    const shellGeo = track(new THREE.BufferGeometry());
-    shellGeo.setAttribute("position", new THREE.BufferAttribute(shellPos, 3));
-    shellGeo.setAttribute("aSeed", new THREE.BufferAttribute(shellSeed, 1));
-    shellGeo.setAttribute("aSize", new THREE.BufferAttribute(shellSize, 1));
-    const heroShellUniforms = {
-      uTime: { value: 0 },
-      uMouse: { value: new THREE.Vector2(0, 0) },
-      uPointScale: { value: dpr },
-    };
-    landingGroup.add(
-      new THREE.Points(
-        shellGeo,
-        track(
-          new THREE.ShaderMaterial({
-            vertexShader: HERO_SHELL_VERTEX,
-            fragmentShader: HERO_SHELL_FRAGMENT,
-            uniforms: heroShellUniforms,
-            transparent: true,
-            depthWrite: false,
-          })
-        )
-      )
-    );
-
-    // 5,000 delicate white stardust rim sparks
-    const flareCount = 5000;
-    const flarePos = new Float32Array(flareCount * 3);
-    const flareAngle = new Float32Array(flareCount);
-    const flarePhase = new Float32Array(flareCount);
-    const flareSize = new Float32Array(flareCount);
-    for (let i = 0; i < flareCount; i++) {
-      const a = (i / flareCount) * Math.PI * 2 + (Math.random() - 0.5) * 0.08;
-      flarePos[i * 3] = Math.cos(a) * 2.98;
-      flarePos[i * 3 + 1] = Math.sin(a) * 2.98;
-      flarePos[i * 3 + 2] = 0;
-      flareAngle[i] = a;
-      flarePhase[i] = Math.random();
-      flareSize[i] = 1.1 + Math.random() * 2.0;
-    }
-    const flareGeo = track(new THREE.BufferGeometry());
-    flareGeo.setAttribute("position", new THREE.BufferAttribute(flarePos, 3));
-    flareGeo.setAttribute("aAngle", new THREE.BufferAttribute(flareAngle, 1));
-    flareGeo.setAttribute("aPhase", new THREE.BufferAttribute(flarePhase, 1));
-    flareGeo.setAttribute("aSize", new THREE.BufferAttribute(flareSize, 1));
-    const heroFlareUniforms = {
-      uTime: { value: 0 },
-      uMouse: { value: new THREE.Vector2(0, 0) },
-      uPointScale: { value: dpr },
-    };
-    landingGroup.add(
-      new THREE.Points(
-        flareGeo,
-        track(
-          new THREE.ShaderMaterial({
-            vertexShader: HERO_FLARE_VERTEX,
-            fragmentShader: HERO_FLARE_FRAGMENT,
-            uniforms: heroFlareUniforms,
-            transparent: true,
-            depthWrite: false,
-            blending: THREE.AdditiveBlending,
-          })
-        )
-      )
-    );
-
     // 100-color continuously orbiting luminous light ribbons wrapping around the hero sphere
+    const goldenAngle = Math.PI * (3 - Math.sqrt(5));
     const RIBBON_COUNT = 100;
     const RIBBON_SEGS = 96;
     const vertsPerRibbon = (RIBBON_SEGS + 1) * 2;
@@ -772,10 +691,10 @@ export function BlueYardWebGL({
 
     // 4 luminous saturation/lightness tiers × 100 evenly-distributed spectral hues = 100 distinct colors
     const colorTiers: Array<[number, number]> = [
-      [0.98, 0.58], // vivid neon
-      [0.94, 0.50], // rich jewel
-      [0.96, 0.68], // bright luminous pastel
-      [0.95, 0.54], // electric spectral
+      [1.0, 0.56], // vivid neon
+      [0.95, 0.50], // rich jewel
+      [0.98, 0.66], // luminous pastel
+      [0.96, 0.54], // electric spectral
     ];
     const tmpColor = new THREE.Color();
 
@@ -788,18 +707,18 @@ export function BlueYardWebGL({
       const [sat, light] = colorTiers[i % colorTiers.length];
       tmpColor.setHSL(hue, sat, light);
 
-      // Deterministic well-distributed 3D spherical orbits wrapping from all angles
+      // Deterministic well-distributed 3D spherical orbits wrapping tightly & loosely around r=2.45 sphere
       const tNorm = (i + 0.5) / RIBBON_COUNT;
-      const radius = 3.06 + ((i * 37) % RIBBON_COUNT) / RIBBON_COUNT * 0.54;
+      const radius = 2.58 + ((i * 37) % RIBBON_COUNT) / RIBBON_COUNT * 0.68;
       const incl = Math.asin(1 - 2 * tNorm) * 0.92; // -83deg..+83deg full 3D wrap
       const node = i * goldenAngle;
       const phase = ((i * 73) % RIBBON_COUNT) / RIBBON_COUNT * Math.PI * 2;
 
-      const dirSign = i % 5 === 0 ? -1 : 1; // mostly swirling together with counter-streams
-      const speed = dirSign * (0.42 + ((i * 29) % RIBBON_COUNT) / RIBBON_COUNT * 0.62);
-      const arcLen = 3.4 + ((i * 43) % RIBBON_COUNT) / RIBBON_COUNT * 2.2; // 195deg..320deg
-      const halfWidth = 0.026 + ((i * 19) % RIBBON_COUNT) / RIBBON_COUNT * 0.036;
-      const waveAmp = 0.06 + ((i * 53) % RIBBON_COUNT) / RIBBON_COUNT * 0.14;
+      const dirSign = i % 5 === 0 ? -1 : 1; // swirling stream with counter-orbits
+      const speed = dirSign * (0.55 + ((i * 29) % RIBBON_COUNT) / RIBBON_COUNT * 0.7);
+      const arcLen = 2.5 + ((i * 43) % RIBBON_COUNT) / RIBBON_COUNT * 2.3; // 143deg..275deg
+      const halfWidth = 0.044 + ((i * 19) % RIBBON_COUNT) / RIBBON_COUNT * 0.044;
+      const waveAmp = 0.07 + ((i * 53) % RIBBON_COUNT) / RIBBON_COUNT * 0.16;
 
       const baseVertex = vCursor;
 
@@ -872,6 +791,7 @@ export function BlueYardWebGL({
       )
     );
     heroRibbons.frustumCulled = false;
+    heroRibbons.renderOrder = 1;
     landingGroup.add(heroRibbons);
 
     // ------------------------------------------------------------------
@@ -1195,10 +1115,6 @@ export function BlueYardWebGL({
       bgUniforms.uMouse.value.copy(curMouse);
       heroCoreUniforms.uTime.value = elapsed;
       heroCoreUniforms.uMouse.value.copy(curMouse);
-      heroShellUniforms.uTime.value = elapsed;
-      heroShellUniforms.uMouse.value.copy(curMouse);
-      heroFlareUniforms.uTime.value = elapsed;
-      heroFlareUniforms.uMouse.value.copy(curMouse);
       heroRibbonUniforms.uTime.value = elapsed;
       heroRibbonUniforms.uMouse.value.copy(curMouse);
       compUniforms.uTime.value = elapsed;
@@ -1214,22 +1130,23 @@ export function BlueYardWebGL({
       bgUniforms.uColor3.value.lerp(targetBg3, 0.055);
       bgUniforms.uSatMix.value += (pal.satMix - bgUniforms.uSatMix.value) * 0.055;
 
-      // Hero Sphere rises from bottom half (matching step_6_shot_1) and glides up smoothly on scroll
-      const introT = Math.min(1, elapsed / 2.2);
-      const introEase = 1 - Math.pow(1 - introT, 3);
+      // Hero Sphere sits cleanly below headline immediately and glides upward on scroll
+      const aspect = window.innerWidth / Math.max(1, window.innerHeight);
+      const isPortrait = aspect < 0.85;
       const heroScroll = Math.min(1, s * 6.5);
-      landingGroup.position.y = THREE.MathUtils.lerp(-4.6, -2.55, introEase) + heroScroll * 2.1;
-      landingGroup.rotation.y += 0.002 + dt * 0.1;
+      const baseHeroY = isPortrait ? -0.95 : -0.85;
+      landingGroup.position.y = baseHeroY + heroScroll * 1.4;
+      landingGroup.rotation.y += dt * 0.22;
 
-      // Exact per-section camera framing matching the recording's left/right choreography
+      // Exact per-section camera framing (portrait-aware so full sphere + 100 ribbons fit on mobile)
       let camX = 0;
       let camY = 0;
       let camZ = 11.8;
 
       if (theme === "landing") {
         camX = 0;
-        camY = 0.2;
-        camZ = 11.4;
+        camY = 0.1;
+        camZ = isPortrait ? 11.4 / Math.max(aspect, 0.56) : 11.4;
       } else if (theme === "computing") {
         // Orb on RIGHT (step_26)
         camX = -2.1;
