@@ -93,33 +93,31 @@ const YARN_FRAGMENT = `
     vec3 V = normalize(vViewPos);
     float ndv = max(dot(N, V), 0.0);
 
-    // Long, sleek, combed longitudinal silk filaments (only 2-3 gentle turns over full 360 loop!)
-    float flowU = vUv.x - uTime * vSpeed * 0.18 + vOffset;
-    float micro1 = vUv.y * 18.0 + flowU * vTwist;
-    float micro2 = vUv.y * 36.0 - flowU * (vTwist * 0.5);
+    // Pure longitudinal combed silk filaments (zero transverse/corrugated aliasing!)
+    float flowU = vUv.x - uTime * vSpeed * 0.14 + vOffset;
+    float microCoord = vUv.y * 12.0 + flowU * 1.2;
 
-    float strandId = floor(micro1);
-    float strandF = fract(micro1);
+    float strandId = floor(microCoord);
+    float strandF = fract(microCoord);
 
-    // Sleek combed hair ridges + deep velvet crevices between micro-filaments
-    float ridge1 = sin(strandF * 3.14159265);
-    float ridge2 = sin(fract(micro2) * 3.14159265);
-    float crevice = smoothstep(0.06, 0.48, ridge1) * (0.72 + 0.28 * ridge2);
-    float strandVar = 0.72 + 0.52 * hash11(strandId * 17.3 + vColorIdx * 91.7);
+    // Smooth combed silk filament profile + dark velvet crevices
+    float ridge = sin(strandF * 3.14159265);
+    float crevice = smoothstep(0.08, 0.45, ridge);
+    float strandVar = 0.76 + 0.44 * hash11(strandId * 17.3 + vColorIdx * 91.7);
 
-    // Rich saturated strand hue with subtle per-filament jewel shimmer
-    float jitter = (hash11(strandId * 9.1 + vOffset * 41.0) - 0.5) * 0.07;
-    vec3 baseCol = jewelPalette(vColorIdx + jitter);
-    vec3 warmSilk = vec3(1.0, 0.92, 0.78);
+    // Deep, rich jewel-toned saturation (gamma-deepened to eliminate chalky pastel wash)
+    float jitter = (hash11(strandId * 9.1 + vOffset * 41.0) - 0.5) * 0.06;
+    vec3 rawCol = jewelPalette(vColorIdx + jitter);
+    vec3 baseCol = pow(rawCol, vec3(1.28)) * 1.15;
+    vec3 warmSilk = vec3(1.0, 0.93, 0.80);
 
-    // Continuous silky luminous flow racing along EVERY thread
-    float flow1 = sin(vUv.x * 12.56637 - uTime * vSpeed * 2.6 + vOffset * 6.28318) * 0.5 + 0.5;
-    float flow2 = sin(vUv.x * 18.84955 - uTime * vSpeed * 3.8 + strandId * 1.1) * 0.5 + 0.5;
-    float silkFlow = 0.72 + 0.36 * pow(flow1, 2.0) + 0.28 * pow(flow2, 3.5);
+    // 1 long, sweeping liquid-silk luminous wave gliding continuously along each thread
+    float flowWave = sin(vUv.x * 6.2831853 - uTime * vSpeed * 2.2 + vOffset * 6.2831853) * 0.5 + 0.5;
+    float silkFlow = 0.72 + 0.52 * pow(flowWave, 2.4);
 
-    // Sculptural 3-point lighting with hue-tinted specular (prevents chalky white washout!)
-    vec3 L1 = normalize(vec3(-0.6, 0.75, 0.6));
-    vec3 L2 = normalize(vec3(0.75, 0.2, 0.55));
+    // Glossy 3-point gallery lighting + Kajiya-Kay anisotropic silk sheen
+    vec3 L1 = normalize(vec3(-0.55, 0.78, 0.62));
+    vec3 L2 = normalize(vec3(0.78, 0.22, 0.52));
     vec3 L3 = normalize(vec3(0.0, -0.8, 0.4));
 
     float diff1 = max(dot(N, L1), 0.0);
@@ -127,39 +125,38 @@ const YARN_FRAGMENT = `
     float diff3 = max(dot(N, L3), 0.0);
 
     vec3 B = normalize(cross(N, T));
-    vec3 perturbedT = normalize(T + B * (strandF - 0.5) * 0.22);
-    float spec1 = kajiyaSpec(perturbedT, V, L1, 22.0);
-    float spec2 = kajiyaSpec(perturbedT, V, L2, 16.0);
+    vec3 perturbedT = normalize(T + B * (strandF - 0.5) * 0.16);
+    float spec1 = kajiyaSpec(perturbedT, V, L1, 24.0);
+    float spec2 = kajiyaSpec(perturbedT, V, L2, 18.0);
 
-    // Deep chiaroscuro base (low ambient so crevices stay dark & jewel colors stay rich)
     vec3 lit = baseCol * (
-      0.16 +
-      diff1 * 0.82 +
-      diff2 * 0.42 +
-      diff3 * 0.22
+      0.10 +
+      diff1 * 0.68 +
+      diff2 * 0.38 +
+      diff3 * 0.20
     );
 
-    // Hue-tinted anisotropic silk specular (preserves rich saturation!)
-    vec3 specTint = mix(baseCol * 1.45, warmSilk, 0.38);
-    lit += specTint * spec1 * 0.72 * silkFlow;
-    lit += mix(baseCol * 1.3, vec3(0.55, 0.88, 1.0), 0.35) * spec2 * 0.32;
+    // Lush hue-tinted glossy silk specular
+    vec3 specTint = mix(baseCol * 1.65, warmSilk, 0.34);
+    lit += specTint * spec1 * 0.95 * silkFlow;
+    lit += mix(baseCol * 1.4, vec3(0.45, 0.88, 1.0), 0.35) * spec2 * 0.42;
 
-    // Colored translucent Fresnel self-luminescence (silky backlit glow, zero white blowout)
-    float fresnel = pow(1.0 - ndv, 2.6);
-    lit += mix(baseCol * 1.55, warmSilk, 0.25) * fresnel * 0.65 * vDepth;
+    // Luminous colored Fresnel translucency
+    float fresnel = pow(1.0 - ndv, 2.5);
+    lit += mix(baseCol * 1.75, warmSilk, 0.22) * fresnel * 0.78 * vDepth;
 
-    // Strong radial depth occlusion + crevice shading
-    float depthAO = mix(0.12, 1.0, pow(vDepth, 2.1));
-    vec3 finalCol = lit * depthAO * (0.28 + 0.72 * crevice) * strandVar * silkFlow;
+    // Deep chiaroscuro radial depth occlusion + silky crevice contrast
+    float depthAO = mix(0.10, 1.0, pow(vDepth, 2.15));
+    vec3 finalCol = lit * depthAO * (0.34 + 0.66 * crevice) * strandVar * silkFlow;
 
-    // Soft shoulder highlight compression so outer rim never clips to harsh solid white
-    finalCol = finalCol / (1.0 + finalCol * 0.28);
+    // Gentle highlight compression
+    finalCol = finalCol / (1.0 + finalCol * 0.22);
 
     gl_FragColor = vec4(finalCol, 1.0);
   }
 `;
 
-// Soft atmospheric aura strictly hugging the sphere perimeter (warm copper-amber + cool aqua)
+// Soft atmospheric aura with pure radial Gaussian falloff (mathematically 0.0 at outer edge — zero bubble ring!)
 const AURA_VERTEX = `
   varying vec3 vNormal;
   varying vec3 vViewPos;
@@ -180,12 +177,13 @@ const AURA_FRAGMENT = `
   void main() {
     vec3 N = normalize(vNormal);
     vec3 V = normalize(vViewPos);
-    float rim = pow(clamp(0.72 - abs(dot(N, V)), 0.0, 1.0), 3.2);
-    float side = smoothstep(-1.5, 1.5, vLocalPos.x);
-    vec3 warmCopper = vec3(0.85, 0.42, 0.22);
-    vec3 coolAqua = vec3(0.20, 0.62, 0.78);
+    // BackSide normal faces inward: dot(-N, V) is 1.0 at center and 0.0 at outer silhouette
+    float falloff = pow(max(dot(-N, V), 0.0), 4.2);
+    float side = smoothstep(-1.6, 1.6, vLocalPos.x);
+    vec3 warmCopper = vec3(0.88, 0.40, 0.18);
+    vec3 coolAqua = vec3(0.18, 0.62, 0.82);
     vec3 col = mix(warmCopper, coolAqua, side);
-    gl_FragColor = vec4(col, rim * 0.24);
+    gl_FragColor = vec4(col, falloff * 0.38);
   }
 `;
 
@@ -420,9 +418,9 @@ function FibrousLightYarnOrb({ scrollProgress }: { scrollProgress: number }) {
         <meshBasicMaterial color="#020204" />
       </mesh>
 
-      {/* Soft colored atmospheric aura bleeding softly into the black void */}
+      {/* Soft colored atmospheric aura bleeding softly into the black void (zero edge) */}
       <mesh>
-        <sphereGeometry args={[2.18, 32, 32]} />
+        <sphereGeometry args={[2.55, 32, 32]} />
         <shaderMaterial
           vertexShader={AURA_VERTEX}
           fragmentShader={AURA_FRAGMENT}
