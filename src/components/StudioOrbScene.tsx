@@ -3,49 +3,32 @@
 import React, { useMemo, useRef } from "react";
 import * as THREE from "three";
 import { Canvas, useFrame } from "@react-three/fiber";
-import { Sparkles } from "@react-three/drei";
 import { EffectComposer, Bloom, Noise } from "@react-three/postprocessing";
 
-const STREAM_VERTEX = `
+const YARN_VERTEX = `
+  attribute float aSpeed;
+  attribute float aOffset;
+  attribute float aHue;
+  attribute float aDepth;
+  attribute float aRepeats;
+
   varying vec2 vUv;
-  void main() {
-    vUv = uv;
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-  }
-`;
-
-const STREAM_FRAGMENT = `
-  uniform float uTime;
-  uniform float uSpeed;
-  uniform float uOffset;
-  uniform float uRepeats;
-  uniform vec3 uColorHead;
-  uniform vec3 uColorTail;
-  varying vec2 vUv;
-
-  void main() {
-    // Rapidly racing comet-like light packets with silky exponential tails
-    float phase = fract(vUv.x * uRepeats - uTime * uSpeed + uOffset);
-    float tail = pow(phase, 3.8);
-    float head = pow(phase, 22.0);
-
-    // Soft cross-section glow across tube width
-    float tubeCore = sin(vUv.y * 3.14159265);
-    tubeCore = pow(max(tubeCore, 0.0), 0.65);
-
-    vec3 col = mix(uColorTail, uColorHead, clamp(head * 1.4 + tail * 0.45, 0.0, 1.0));
-    // Push HDR intensity > 1.0 so mipmapBlur Bloom creates lush optical light halos
-    col *= (0.45 + tail * 1.65 + head * 3.2);
-
-    float alpha = (0.06 + tail * 0.78 + head * 0.95) * tubeCore;
-    gl_FragColor = vec4(col, alpha);
-  }
-`;
-
-const CORE_VERTEX = `
   varying vec3 vNormal;
   varying vec3 vViewPos;
+  varying float vSpeed;
+  varying float vOffset;
+  varying float vHue;
+  varying float vDepth;
+  varying float vRepeats;
+
   void main() {
+    vUv = uv;
+    vSpeed = aSpeed;
+    vOffset = aOffset;
+    vHue = aHue;
+    vDepth = aDepth;
+    vRepeats = aRepeats;
+
     vNormal = normalize(normalMatrix * normal);
     vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
     vViewPos = -mvPos.xyz;
@@ -53,211 +36,221 @@ const CORE_VERTEX = `
   }
 `;
 
-const CORE_FRAGMENT = `
+const YARN_FRAGMENT = `
+  uniform float uTime;
+
+  varying vec2 vUv;
   varying vec3 vNormal;
   varying vec3 vViewPos;
+  varying float vSpeed;
+  varying float vOffset;
+  varying float vHue;
+  varying float vDepth;
+  varying float vRepeats;
+
+  // Continuous full-spectrum optical prism palette (16.7M+ continuous RGB hues)
+  vec3 prismColor(float t) {
+    vec3 a = vec3(0.55, 0.52, 0.56);
+    vec3 b = vec3(0.45, 0.45, 0.44);
+    vec3 c = vec3(1.0, 1.0, 1.0);
+    vec3 d = vec3(0.02, 0.34, 0.67);
+    return clamp(a + b * cos(6.2831853 * (c * t + d)), 0.0, 1.0);
+  }
+
   void main() {
     vec3 N = normalize(vNormal);
     vec3 V = normalize(vViewPos);
-    float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.0);
-    vec3 core = vec3(0.03, 0.03, 0.06);
-    vec3 rim = vec3(0.45, 0.36, 0.85) * fresnel * 0.65;
-    gl_FragColor = vec4(core + rim, 0.92);
+    float ndv = abs(dot(N, V));
+
+    // Continuous rapid orbital light flow along EVERY single thread
+    float flow = fract(vUv.x * vRepeats - uTime * vSpeed + vOffset);
+    float streak = pow(flow, 2.2);
+    float hotHead = pow(flow, 16.0);
+
+    // Subtle spectral prism shift as light races along each filament
+    float hueShift = vHue + vUv.x * 0.16 - uTime * 0.035;
+    vec3 baseCol = prismColor(hueShift);
+    vec3 whiteHot = vec3(1.0, 0.98, 0.95);
+
+    // Cylindrical fiber specular highlight so each strand feels tactile & silky
+    float fiberCore = pow(max(ndv, 0.0), 0.7);
+    vec3 col = mix(baseCol, whiteHot, clamp(hotHead * 0.88 + streak * 0.22, 0.0, 1.0));
+
+    // Deep interior occlusion (aDepth 0 -> dark rich core, 1 -> luminous outer yarn)
+    // Gives real 3D yarn-ball volume without any solid ball mesh!
+    float depthShade = mix(0.22, 1.0, pow(vDepth, 1.35));
+    float intensity = depthShade * (0.42 + streak * 1.15 + hotHead * 2.2) * (0.55 + 0.45 * fiberCore);
+
+    gl_FragColor = vec4(col * intensity, 1.0);
   }
 `;
 
-interface StreamSpec {
-  geometry: THREE.TubeGeometry;
-  uniforms: {
-    uTime: { value: number };
-    uSpeed: { value: number };
-    uOffset: { value: number };
-    uRepeats: { value: number };
-    uColorHead: { value: THREE.Color };
-    uColorTail: { value: THREE.Color };
-  };
-  rotSpeed: [number, number, number];
-}
+/**
+ * Builds ONE merged BufferGeometry containing 360 tightly wound, multi-depth
+ * 3D fiber-optic yarn strands (1 single GPU draw call = effortless 60fps).
+ * Completely opaque purely from thread density — ZERO solid ball, ZERO stray particles.
+ */
+function buildDenseLightYarnGeometry(): THREE.BufferGeometry {
+  const bundles = 90; // 90 major spherical wrap orientations
+  const strandsPerBundle = 4; // 4 parallel twisted filaments per yarn bundle = 360 strands!
+  const tubularSegments = 72;
+  const radialSegments = 4;
 
-function SwirlingLightSphere({ scrollProgress }: { scrollProgress: number }) {
-  const groupRef = useRef<THREE.Group>(null);
-  const scrollRef = useRef(scrollProgress);
-  scrollRef.current = scrollProgress;
+  const positions: number[] = [];
+  const normals: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+  const speeds: number[] = [];
+  const offsets: number[] = [];
+  const hues: number[] = [];
+  const depths: number[] = [];
+  const repeats: number[] = [];
 
-  const streams = useMemo<StreamSpec[]>(() => {
-    const list: StreamSpec[] = [];
-    const total = 78;
-    const headPalette = [
-      new THREE.Color("#FFF7EB"),
-      new THREE.Color("#FFE4C4"),
-      new THREE.Color("#E4F9FF"),
-      new THREE.Color("#F3E8FF"),
-    ];
-    const tailPalette = [
-      new THREE.Color("#FF6B4A"), // Luminous coral-amber
-      new THREE.Color("#7B61FF"), // Electric indigo-violet
-      new THREE.Color("#38E8FF"), // Crisp cyan
-      new THREE.Color("#FF89C0"), // Rose-magenta
-      new THREE.Color("#FFB86C"), // Warm gold
-    ];
+  let vertexOffset = 0;
 
-    for (let i = 0; i < total; i++) {
-      const layer = i % 3;
-      const baseRadius = 2.08 + layer * 0.24 + ((i * 17) % 10) * 0.015;
-      const tiltX = ((i * 2.39996) % (Math.PI * 2));
-      const tiltZ = ((i * 1.17) % Math.PI) - Math.PI * 0.5;
-      const waveFreq = 2 + (i % 4);
-      const waveAmp = 0.08 + (i % 3) * 0.055;
-      const segs = 96;
+  for (let b = 0; b < bundles; b++) {
+    // Distribute yarn wraps from deep interior (r=0.72) all the way to outer shell (r=2.68)
+    // Dense inner layers completely occlude the interior just like a real ball of yarn
+    const depthNorm = b / (bundles - 1);
+    const baseRadius = 0.72 + Math.pow(depthNorm, 0.72) * 1.96;
+
+    // Golden-ratio spherical distribution for uniform 360-degree winding
+    const phi = Math.acos(1 - (2 * (b + 0.5)) / bundles);
+    const theta = Math.PI * (1 + Math.sqrt(5)) * b;
+    const roll = (b * 1.37) % (Math.PI * 2);
+
+    const bundleQuat = new THREE.Quaternion().setFromEuler(
+      new THREE.Euler(phi, theta, roll)
+    );
+
+    const bundleHue = (b * 0.61803398875) % 1.0; // Golden-angle full spectrum distribution
+    const dir = b % 2 === 0 ? 1 : -1;
+    const bundleSpeed = dir * (0.28 + ((b * 29) % 100) / 160);
+
+    for (let s = 0; s < strandsPerBundle; s++) {
+      // Slight parallel/twisted offset within each yarn bundle
+      const spread = (s - (strandsPerBundle - 1) / 2) * 0.055;
+      const rOffset = (s % 2 === 0 ? 1 : -1) * 0.022;
+      const strandRadius = Math.max(0.45, baseRadius + rOffset);
+      const tubeThickness = 0.015 + depthNorm * 0.014 + (s === 1 ? 0.006 : 0);
+
       const pts: THREE.Vector3[] = [];
-
-      const q = new THREE.Quaternion().setFromEuler(
-        new THREE.Euler(tiltX, (i * 0.43) % (Math.PI * 2), tiltZ)
-      );
-
-      for (let s = 0; s < segs; s++) {
-        const a = (s / segs) * Math.PI * 2;
-        const lat = Math.sin(a * waveFreq + i) * waveAmp;
-        const r = baseRadius + Math.cos(a * (waveFreq + 1)) * 0.04;
+      const twistFreq = 3 + (b % 3);
+      for (let i = 0; i < 48; i++) {
+        const a = (i / 48) * Math.PI * 2;
+        const lat = spread + Math.sin(a * twistFreq + s * 1.4) * 0.038;
+        const r = strandRadius + Math.cos(a * twistFreq + s) * 0.018;
         const v = new THREE.Vector3(
           Math.cos(a) * Math.cos(lat) * r,
           Math.sin(lat) * r,
           Math.sin(a) * Math.cos(lat) * r
-        ).applyQuaternion(q);
+        ).applyQuaternion(bundleQuat);
         pts.push(v);
       }
 
       const curve = new THREE.CatmullRomCurve3(pts, true);
-      const thickness = layer === 0 ? 0.0075 : layer === 1 ? 0.0105 : 0.006;
-      const geometry = new THREE.TubeGeometry(curve, 110, thickness, 5, true);
+      const tube = new THREE.TubeGeometry(
+        curve,
+        tubularSegments,
+        tubeThickness,
+        radialSegments,
+        true
+      );
 
-      const dir = i % 2 === 0 ? 1 : -1;
-      list.push({
-        geometry,
-        uniforms: {
-          uTime: { value: 0 },
-          uSpeed: { value: dir * (0.28 + ((i * 31) % 100) / 140) },
-          uOffset: { value: (i * 0.37) % 1.0 },
-          uRepeats: { value: 1 + (i % 3) },
-          uColorHead: { value: headPalette[i % headPalette.length] },
-          uColorTail: { value: tailPalette[i % tailPalette.length] },
-        },
-        rotSpeed: [
-          dir * 0.025,
-          dir * (0.04 + (layer * 0.02)),
-          0.012,
-        ],
-      });
+      const posAttr = tube.attributes.position;
+      const normAttr = tube.attributes.normal;
+      const uvAttr = tube.attributes.uv;
+      const idxAttr = tube.index;
+
+      const strandSpeed = bundleSpeed * (0.92 + s * 0.06);
+      const strandOffset = ((b * 0.23 + s * 0.19) % 1.0);
+      const strandHue = (bundleHue + s * 0.035) % 1.0;
+      const strandRepeats = 1 + ((b + s) % 3);
+
+      for (let v = 0; v < posAttr.count; v++) {
+        positions.push(posAttr.getX(v), posAttr.getY(v), posAttr.getZ(v));
+        normals.push(normAttr.getX(v), normAttr.getY(v), normAttr.getZ(v));
+        uvs.push(uvAttr.getX(v), uvAttr.getY(v));
+        speeds.push(strandSpeed);
+        offsets.push(strandOffset);
+        hues.push(strandHue);
+        depths.push(depthNorm);
+        repeats.push(strandRepeats);
+      }
+
+      if (idxAttr) {
+        for (let k = 0; k < idxAttr.count; k++) {
+          indices.push(idxAttr.getX(k) + vertexOffset);
+        }
+      }
+
+      vertexOffset += posAttr.count;
+      tube.dispose();
     }
-    return list;
-  }, []);
+  }
 
-  // Fine orbiting stardust in the slipstream
-  const dustGeo = useMemo(() => {
-    const count = 2400;
-    const pos = new Float32Array(count * 3);
-    const golden = Math.PI * (3 - Math.sqrt(5));
-    for (let i = 0; i < count; i++) {
-      const y = 1 - (i / (count - 1)) * 2;
-      const rAtY = Math.sqrt(Math.max(0, 1 - y * y));
-      const theta = golden * i;
-      const r = 2.15 + Math.random() * 0.95;
-      pos[i * 3] = Math.cos(theta) * rAtY * r;
-      pos[i * 3 + 1] = y * r;
-      pos[i * 3 + 2] = Math.sin(theta) * rAtY * r;
-    }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-    return geo;
-  }, []);
+  const merged = new THREE.BufferGeometry();
+  merged.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  merged.setAttribute("normal", new THREE.Float32BufferAttribute(normals, 3));
+  merged.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+  merged.setAttribute("aSpeed", new THREE.Float32BufferAttribute(speeds, 1));
+  merged.setAttribute("aOffset", new THREE.Float32BufferAttribute(offsets, 1));
+  merged.setAttribute("aHue", new THREE.Float32BufferAttribute(hues, 1));
+  merged.setAttribute("aDepth", new THREE.Float32BufferAttribute(depths, 1));
+  merged.setAttribute("aRepeats", new THREE.Float32BufferAttribute(repeats, 1));
+  merged.setIndex(indices);
+  return merged;
+}
 
-  const dustRef = useRef<THREE.Points>(null);
+function DenseLightYarnSphere({ scrollProgress }: { scrollProgress: number }) {
+  const meshRef = useRef<THREE.Mesh>(null);
+  const scrollRef = useRef(scrollProgress);
+  scrollRef.current = scrollProgress;
+
+  const geometry = useMemo(() => buildDenseLightYarnGeometry(), []);
+  const uniforms = useMemo(
+    () => ({
+      uTime: { value: 0 },
+    }),
+    []
+  );
 
   useFrame((state, delta) => {
     const elapsed = state.clock.elapsedTime;
     const s = scrollRef.current;
+    uniforms.uTime.value = elapsed;
 
-    streams.forEach((st) => {
-      st.uniforms.uTime.value = elapsed;
-    });
+    if (meshRef.current) {
+      const targetY = THREE.MathUtils.lerp(-0.95, 0.25, Math.min(1, s * 1.35));
+      const targetZ = THREE.MathUtils.lerp(0, -1.2, Math.min(1, s * 1.2));
+      const targetScale = THREE.MathUtils.lerp(1.0, 1.15, Math.min(1, s * 1.2));
 
-    if (groupRef.current) {
-      // Positioned gracefully below the hero headline, gliding up & expanding slightly on scroll
-      const targetY = THREE.MathUtils.lerp(-1.15, 0.25, Math.min(1, s * 1.4));
-      const targetZ = THREE.MathUtils.lerp(0, -1.4, Math.min(1, s * 1.2));
-      const targetScale = THREE.MathUtils.lerp(1.0, 1.18, Math.min(1, s * 1.2));
+      meshRef.current.position.x +=
+        (state.pointer.x * 0.4 - meshRef.current.position.x) * 0.05;
+      meshRef.current.position.y +=
+        (targetY + state.pointer.y * 0.22 - meshRef.current.position.y) * 0.05;
+      meshRef.current.position.z += (targetZ - meshRef.current.position.z) * 0.05;
 
-      groupRef.current.position.x +=
-        (state.pointer.x * 0.45 - groupRef.current.position.x) * 0.05;
-      groupRef.current.position.y +=
-        (targetY + state.pointer.y * 0.25 - groupRef.current.position.y) * 0.05;
-      groupRef.current.position.z += (targetZ - groupRef.current.position.z) * 0.05;
+      const curS = meshRef.current.scale.x;
+      meshRef.current.scale.setScalar(curS + (targetScale - curS) * 0.05);
 
-      const curS = groupRef.current.scale.x;
-      const nextS = curS + (targetScale - curS) * 0.05;
-      groupRef.current.scale.setScalar(nextS);
-
-      groupRef.current.rotation.y += delta * 0.16;
-      groupRef.current.rotation.x +=
-        (state.pointer.y * 0.22 - groupRef.current.rotation.x) * 0.04;
-    }
-
-    if (dustRef.current) {
-      dustRef.current.rotation.y -= delta * 0.11;
-      dustRef.current.rotation.z += delta * 0.04;
+      // Continuous multi-axis orbital rotation
+      meshRef.current.rotation.y += delta * 0.18;
+      meshRef.current.rotation.x +=
+        (state.pointer.y * 0.28 + Math.sin(elapsed * 0.25) * 0.15 - meshRef.current.rotation.x) *
+        0.04;
+      meshRef.current.rotation.z += delta * 0.04;
     }
   });
 
   return (
-    <group ref={groupRef} position={[0, -1.15, 0]}>
-      {/* Subtle dark gravitational inner core for 3D front/back depth separation */}
-      <mesh>
-        <sphereGeometry args={[1.94, 48, 48]} />
-        <shaderMaterial
-          vertexShader={CORE_VERTEX}
-          fragmentShader={CORE_FRAGMENT}
-          transparent
-        />
-      </mesh>
-
-      {/* 78 Swirling Luminous Light-Stream Filaments */}
-      {streams.map((st, idx) => (
-        <mesh key={idx} geometry={st.geometry}>
-          <shaderMaterial
-            vertexShader={STREAM_VERTEX}
-            fragmentShader={STREAM_FRAGMENT}
-            uniforms={st.uniforms}
-            transparent
-            depthWrite={false}
-            blending={THREE.AdditiveBlending}
-            side={THREE.DoubleSide}
-          />
-        </mesh>
-      ))}
-
-      {/* Slipstream Stardust Particles */}
-      <points ref={dustRef} geometry={dustGeo}>
-        <pointsMaterial
-          color="#E8F2FF"
-          size={0.022}
-          transparent
-          opacity={0.55}
-          sizeAttenuation
-          depthWrite={false}
-          blending={THREE.AdditiveBlending}
-        />
-      </points>
-
-      {/* Outer Ambient Light Sparks */}
-      <Sparkles
-        count={110}
-        scale={7.2}
-        size={2.2}
-        speed={0.4}
-        opacity={0.75}
-        color="#FFF2DF"
+    <mesh ref={meshRef} geometry={geometry} position={[0, -0.95, 0]}>
+      <shaderMaterial
+        vertexShader={YARN_VERTEX}
+        fragmentShader={YARN_FRAGMENT}
+        uniforms={uniforms}
       />
-    </group>
+    </mesh>
   );
 }
 
@@ -268,30 +261,31 @@ export function StudioOrbScene({ scrollProgress }: { scrollProgress: number }) {
       className="fixed inset-0 z-0 pointer-events-none"
       style={{
         background:
-          "radial-gradient(ellipse 80% 70% at 50% 62%, #171329 0%, #0b0b14 55%, #06060a 100%)",
+          "radial-gradient(ellipse 75% 68% at 50% 60%, #100d1a 0%, #06060b 58%, #020204 100%)",
       }}
     >
       <Canvas
         dpr={[1, 1.5]}
-        camera={{ position: [0, 0.25, 8.8], fov: 40 }}
+        camera={{ position: [0, 0.2, 8.6], fov: 40 }}
         gl={{
           antialias: true,
           alpha: true,
           powerPreference: "high-performance",
           toneMapping: THREE.ACESFilmicToneMapping,
-          toneMappingExposure: 1.1,
+          toneMappingExposure: 1.08,
         }}
       >
-        <SwirlingLightSphere scrollProgress={scrollProgress} />
+        {/* ZERO stray floating dust/sparkles — ONLY the 360-strand dense light yarn ball */}
+        <DenseLightYarnSphere scrollProgress={scrollProgress} />
 
         <EffectComposer multisampling={0}>
           <Bloom
             mipmapBlur
-            luminanceThreshold={0.35}
-            intensity={1.35}
-            radius={0.78}
+            luminanceThreshold={0.45}
+            intensity={1.15}
+            radius={0.72}
           />
-          <Noise opacity={0.028} />
+          <Noise opacity={0.02} />
         </EffectComposer>
       </Canvas>
     </div>
