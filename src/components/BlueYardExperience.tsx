@@ -286,9 +286,9 @@ export function BlueYardExperience() {
           aria-label="Introduction"
           className="gradient-header pb-24"
         >
-          {/* Full-Viewport Hero — Crisp Headline above Swirling Light-Stream Sphere */}
+          {/* Full-Viewport Hero — Crisp Headline cleanly above Fibrous Light-Yarn Sphere */}
           <div className="min-h-screen w-full px-4 md:px-6 flex flex-col">
-            <div className="h-[40vh] site-grid items-center">
+            <div className="h-[26vh] site-grid items-center">
               <h1
                 className="col-span-12 md:col-start-7 md:col-span-20 text-center font-sans font-normal text-[2.4rem] sm:text-[3.2rem] md:text-[4rem] leading-none tracking-[-0.03em] text-[#fff6f4]"
                 style={{ textShadow: "0 4px 36px rgba(0, 0, 0, 0.55)" }}
