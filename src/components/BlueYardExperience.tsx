@@ -23,6 +23,8 @@ import {
 } from "./BlueYardIcons";
 import { PortfolioCard } from "./PortfolioCard";
 import { TeamDial } from "./TeamDial";
+import { SplineStage, SPLINE_PRESETS } from "./SplineStage";
+import { RiveBadge } from "./RiveBadge";
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -70,6 +72,11 @@ export function BlueYardExperience() {
   const [activeSectionNum, setActiveSectionNum] = useState(0); // 0=intro, 1..5=sections
   const [scrollProgress, setScrollProgress] = useState(0);
   const [heroRevealed, setHeroRevealed] = useState(false);
+  const [renderEngine, setRenderEngine] = useState<"spline" | "threejs">("spline");
+  const [splineUrl, setSplineUrl] = useState<string>(SPLINE_PRESETS[0].url);
+  const [customUrlInput, setCustomUrlInput] = useState("");
+  const [showCustomInput, setShowCustomInput] = useState(false);
+  const [riveOpen, setRiveOpen] = useState(true);
   const lenisRef = useRef<Lenis | null>(null);
 
   // 1. 3D Cube Preloader sequence (000% -> 100%)
@@ -206,12 +213,16 @@ export function BlueYardExperience() {
       {/* 1. 3D Rotating Cube Preloader */}
       <CubePreloader progress={loadProgress} done={preloaderDone} />
 
-      {/* 2. Fixed Full-Viewport Three.js WebGL Shader Canvas */}
-      <BlueYardWebGL activeTheme={activeTheme} scrollProgress={scrollProgress} />
+      {/* 2. Fixed Full-Viewport 3D Background (Spline 3D or Three.js GLSL) */}
+      {renderEngine === "spline" ? (
+        <SplineStage key={splineUrl} sceneUrl={splineUrl} />
+      ) : (
+        <BlueYardWebGL activeTheme={activeTheme} scrollProgress={scrollProgress} />
+      )}
 
-      {/* 3. Fixed Header + Expanding Clip-Path Dropdown Menu */}
+      {/* 3. Fixed Header + Engine Switcher + Expanding Clip-Path Dropdown Menu */}
       <header className="js-header fixed top-0 left-0 right-0 z-40 px-4 md:px-6 pt-4 md:pt-6 pointer-events-none">
-        <div className="flex items-start justify-between">
+        <div className="flex items-start justify-between gap-4">
           {/* Top-Left Brand Mark */}
           <a
             href="#top"
@@ -224,6 +235,101 @@ export function BlueYardExperience() {
           >
             <BlueYardLogoSvg className="w-[64px] h-[42px]" />
           </a>
+
+          {/* Top-Center Engine Switcher (SPLINE 3D / THREE.JS / RIVE) */}
+          <div className="pointer-events-auto hidden sm:flex flex-col items-center gap-2">
+            <div className="flex items-center bg-white/90 backdrop-blur-md border border-[#090b11]/20 p-1 gap-1 font-mono text-[0.72rem] uppercase tracking-[0.05em]">
+              <button
+                type="button"
+                id="engine-spline-btn"
+                onClick={() => setRenderEngine("spline")}
+                className={`px-3 py-1.5 transition-colors cursor-pointer ${
+                  renderEngine === "spline"
+                    ? "bg-[#090b11] text-white"
+                    : "text-[#090b11] hover:bg-[#090b11]/10"
+                }`}
+              >
+                Spline 3D
+              </button>
+              <button
+                type="button"
+                id="engine-threejs-btn"
+                onClick={() => setRenderEngine("threejs")}
+                className={`px-3 py-1.5 transition-colors cursor-pointer ${
+                  renderEngine === "threejs"
+                    ? "bg-[#090b11] text-white"
+                    : "text-[#090b11] hover:bg-[#090b11]/10"
+                }`}
+              >
+                Three.js GLSL
+              </button>
+              <button
+                type="button"
+                id="toggle-rive-btn"
+                onClick={() => setRiveOpen((o) => !o)}
+                className={`px-3 py-1.5 transition-colors cursor-pointer border-l border-[#090b11]/15 ${
+                  riveOpen
+                    ? "bg-[#6344d5] text-white"
+                    : "text-[#090b11] hover:bg-[#090b11]/10"
+                }`}
+              >
+                Rive {riveOpen ? "ON" : "OFF"}
+              </button>
+            </div>
+
+            {renderEngine === "spline" && (
+              <div className="flex items-center gap-1.5 bg-white/85 backdrop-blur-md border border-[#090b11]/15 px-2 py-1 font-mono text-[0.65rem] uppercase tracking-[0.04em]">
+                {SPLINE_PRESETS.map((preset) => (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => setSplineUrl(preset.url)}
+                    className={`px-2 py-0.5 transition-colors cursor-pointer ${
+                      splineUrl === preset.url
+                        ? "bg-[#090b11] text-white"
+                        : "text-[#090b11]/70 hover:text-[#090b11]"
+                    }`}
+                  >
+                    {preset.label}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => setShowCustomInput((v) => !v)}
+                  className="px-2 py-0.5 text-[#090b11]/70 hover:text-[#090b11] border-l border-[#090b11]/15 cursor-pointer"
+                >
+                  + URL
+                </button>
+              </div>
+            )}
+
+            {renderEngine === "spline" && showCustomInput && (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (customUrlInput.trim()) {
+                    setSplineUrl(customUrlInput.trim());
+                    setShowCustomInput(false);
+                  }
+                }}
+                className="flex items-center gap-1 bg-white border border-[#090b11]/25 p-1 shadow-lg"
+              >
+                <input
+                  type="url"
+                  value={customUrlInput}
+                  onChange={(e) => setCustomUrlInput(e.target.value)}
+                  placeholder="https://prod.spline.design/.../scene.splinecode"
+                  className="w-72 px-2 py-1 font-mono text-[0.7rem] text-[#090b11] focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  className="px-2.5 py-1 bg-[#090b11] text-white font-mono text-[0.68rem] uppercase cursor-pointer"
+                >
+                  Load
+                </button>
+              </form>
+            )}
+          </div>
 
           {/* Top-Right Hamburger + Expanding Dropdown Container */}
           <div className="relative pointer-events-auto">
@@ -616,6 +722,9 @@ export function BlueYardExperience() {
           </svg>
         </button>
       </div>
+
+      {/* 6. Interactive Rive Runtime Widget */}
+      {riveOpen && <RiveBadge onClose={() => setRiveOpen(false)} />}
     </div>
   );
 }
