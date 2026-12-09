@@ -59,14 +59,14 @@ const YARN_FRAGMENT = `
     return fract(p);
   }
 
-  // Curated 6-color editorial luxury palette (ZERO acid green)
-  vec3 curatedPalette(float idx) {
-    vec3 c0 = vec3(0.957, 0.894, 0.784); // #F4E4C8 Warm Silk Ivory
-    vec3 c1 = vec3(0.890, 0.651, 0.435); // #E3A66F Champagne Peach Gold
-    vec3 c2 = vec3(0.784, 0.349, 0.278); // #C85947 Burnt Terracotta Coral
-    vec3 c3 = vec3(0.643, 0.239, 0.451); // #A43D73 Muted Plum Magenta
-    vec3 c4 = vec3(0.220, 0.290, 0.635); // #384AA2 Deep Royal Indigo
-    vec3 c5 = vec3(0.353, 0.725, 0.788); // #5AB9C9 Glacial Aqua
+  // Deep jewel-toned 6-color editorial palette (rich saturation, zero chalky pastel, zero green)
+  vec3 jewelPalette(float idx) {
+    vec3 c0 = vec3(0.949, 0.843, 0.659); // #F2D7A8 Warm Silk Cream
+    vec3 c1 = vec3(0.902, 0.659, 0.361); // #E6A85C Burnished Champagne Gold
+    vec3 c2 = vec3(0.851, 0.345, 0.184); // #D9582F Fiery Copper Terracotta
+    vec3 c3 = vec3(0.690, 0.157, 0.408); // #B02868 Lush Berry Magenta
+    vec3 c4 = vec3(0.118, 0.184, 0.561); // #1E2F8F Deep Royal Cobalt
+    vec3 c5 = vec3(0.161, 0.651, 0.737); // #29A6BC Vivid Glacial Cyan
 
     float t = fract(idx) * 6.0;
     float f = fract(t);
@@ -79,7 +79,7 @@ const YARN_FRAGMENT = `
     return mix(c5, c0, f);
   }
 
-  // Kajiya-Kay anisotropic silk highlight
+  // Kajiya-Kay anisotropic silk specular
   float kajiyaSpec(vec3 T, vec3 V, vec3 L, float power) {
     vec3 H = normalize(L + V);
     float tdoth = dot(T, H);
@@ -93,65 +93,99 @@ const YARN_FRAGMENT = `
     vec3 V = normalize(vViewPos);
     float ndv = max(dot(N, V), 0.0);
 
-    // 22 twisted micro-filaments per yarn band flowing continuously along the strand
-    float flowU = vUv.x - uTime * vSpeed * 0.22 + vOffset;
-    float microCoord = vUv.y * 22.0 + flowU * vTwist;
-    float strandId = floor(microCoord);
-    float strandF = fract(microCoord);
+    // Long, sleek, combed longitudinal silk filaments (only 2-3 gentle turns over full 360 loop!)
+    float flowU = vUv.x - uTime * vSpeed * 0.18 + vOffset;
+    float micro1 = vUv.y * 18.0 + flowU * vTwist;
+    float micro2 = vUv.y * 36.0 - flowU * (vTwist * 0.5);
 
-    // Rounded hair-filament profile + dark inter-fiber crevices
-    float ridge = sin(strandF * 3.14159265);
-    float crevice = smoothstep(0.05, 0.42, ridge);
-    float fineGrain = 0.78 + 0.42 * hash11(strandId * 13.7 + vColorIdx * 97.1);
+    float strandId = floor(micro1);
+    float strandF = fract(micro1);
 
-    // Subtle per-filament hue jitter toward warm silk ivory
-    float jitter = (hash11(strandId * 7.3 + vOffset * 53.0) - 0.5) * 0.09;
-    vec3 baseCol = curatedPalette(vColorIdx + jitter);
-    vec3 ivory = vec3(0.98, 0.93, 0.85);
-    baseCol = mix(baseCol, ivory, hash11(strandId * 3.1) * 0.26);
+    // Sleek combed hair ridges + deep velvet crevices between micro-filaments
+    float ridge1 = sin(strandF * 3.14159265);
+    float ridge2 = sin(fract(micro2) * 3.14159265);
+    float crevice = smoothstep(0.06, 0.48, ridge1) * (0.72 + 0.28 * ridge2);
+    float strandVar = 0.72 + 0.52 * hash11(strandId * 17.3 + vColorIdx * 91.7);
 
-    // Continuous silky luminous flow racing along every single thread (no harsh white bars)
-    float flowWave1 = sin(vUv.x * 12.56637 - uTime * vSpeed * 2.4 + vOffset * 6.28318) * 0.5 + 0.5;
-    float flowWave2 = sin(vUv.x * 25.13274 - uTime * vSpeed * 3.6 + strandId * 0.9) * 0.5 + 0.5;
-    float silkFlow = 0.76 + 0.34 * pow(flowWave1, 2.2) + 0.22 * pow(flowWave2, 4.0);
+    // Rich saturated strand hue with subtle per-filament jewel shimmer
+    float jitter = (hash11(strandId * 9.1 + vOffset * 41.0) - 0.5) * 0.07;
+    vec3 baseCol = jewelPalette(vColorIdx + jitter);
+    vec3 warmSilk = vec3(1.0, 0.92, 0.78);
 
-    // 3-point gallery lighting + Kajiya-Kay anisotropic silk sheen
-    vec3 L1 = normalize(vec3(-0.55, 0.78, 0.65)); // Warm key upper-left
-    vec3 L2 = normalize(vec3(0.75, 0.25, 0.55));  // Cool aqua/indigo fill right
-    vec3 L3 = normalize(vec3(0.0, -0.75, 0.45));  // Soft warm under-bounce
+    // Continuous silky luminous flow racing along EVERY thread
+    float flow1 = sin(vUv.x * 12.56637 - uTime * vSpeed * 2.6 + vOffset * 6.28318) * 0.5 + 0.5;
+    float flow2 = sin(vUv.x * 18.84955 - uTime * vSpeed * 3.8 + strandId * 1.1) * 0.5 + 0.5;
+    float silkFlow = 0.72 + 0.36 * pow(flow1, 2.0) + 0.28 * pow(flow2, 3.5);
+
+    // Sculptural 3-point lighting with hue-tinted specular (prevents chalky white washout!)
+    vec3 L1 = normalize(vec3(-0.6, 0.75, 0.6));
+    vec3 L2 = normalize(vec3(0.75, 0.2, 0.55));
+    vec3 L3 = normalize(vec3(0.0, -0.8, 0.4));
 
     float diff1 = max(dot(N, L1), 0.0);
     float diff2 = max(dot(N, L2), 0.0);
     float diff3 = max(dot(N, L3), 0.0);
 
-    // Perturb tangent slightly per micro-filament for tactile silk shimmer
     vec3 B = normalize(cross(N, T));
-    vec3 perturbedT = normalize(T + B * (strandF - 0.5) * 0.45);
-    float spec1 = kajiyaSpec(perturbedT, V, L1, 26.0);
-    float spec2 = kajiyaSpec(perturbedT, V, L2, 18.0);
+    vec3 perturbedT = normalize(T + B * (strandF - 0.5) * 0.22);
+    float spec1 = kajiyaSpec(perturbedT, V, L1, 22.0);
+    float spec2 = kajiyaSpec(perturbedT, V, L2, 16.0);
 
+    // Deep chiaroscuro base (low ambient so crevices stay dark & jewel colors stay rich)
     vec3 lit = baseCol * (
-      0.24 +
-      diff1 * 0.85 * vec3(1.0, 0.95, 0.88) +
-      diff2 * 0.45 * vec3(0.76, 0.88, 1.0) +
-      diff3 * 0.25 * vec3(1.0, 0.78, 0.68)
+      0.16 +
+      diff1 * 0.82 +
+      diff2 * 0.42 +
+      diff3 * 0.22
     );
 
-    // Silky anisotropic highlights
-    lit += mix(baseCol, ivory, 0.72) * spec1 * 0.68 * silkFlow;
-    lit += vec3(0.68, 0.88, 1.0) * spec2 * 0.26;
+    // Hue-tinted anisotropic silk specular (preserves rich saturation!)
+    vec3 specTint = mix(baseCol * 1.45, warmSilk, 0.38);
+    lit += specTint * spec1 * 0.72 * silkFlow;
+    lit += mix(baseCol * 1.3, vec3(0.55, 0.88, 1.0), 0.35) * spec2 * 0.32;
 
-    // Backlit rim glow on outer strands
-    float fresnel = pow(1.0 - ndv, 2.8);
-    lit += mix(baseCol, ivory, 0.5) * fresnel * 0.52 * vDepth;
+    // Colored translucent Fresnel self-luminescence (silky backlit glow, zero white blowout)
+    float fresnel = pow(1.0 - ndv, 2.6);
+    lit += mix(baseCol * 1.55, warmSilk, 0.25) * fresnel * 0.65 * vDepth;
 
-    // Strong radial depth AO: inner layers fall into rich dark chiaroscuro crevices
-    float depthAO = mix(0.14, 1.0, pow(vDepth, 2.15));
-    // Inter-filament crevice darkening
-    float finalShade = depthAO * (0.32 + 0.68 * crevice) * fineGrain * silkFlow;
+    // Strong radial depth occlusion + crevice shading
+    float depthAO = mix(0.12, 1.0, pow(vDepth, 2.1));
+    vec3 finalCol = lit * depthAO * (0.28 + 0.72 * crevice) * strandVar * silkFlow;
 
-    vec3 finalCol = lit * finalShade;
+    // Soft shoulder highlight compression so outer rim never clips to harsh solid white
+    finalCol = finalCol / (1.0 + finalCol * 0.28);
+
     gl_FragColor = vec4(finalCol, 1.0);
+  }
+`;
+
+// Soft atmospheric aura strictly hugging the sphere perimeter (warm copper-amber + cool aqua)
+const AURA_VERTEX = `
+  varying vec3 vNormal;
+  varying vec3 vViewPos;
+  varying vec3 vLocalPos;
+  void main() {
+    vLocalPos = position;
+    vNormal = normalize(normalMatrix * normal);
+    vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+    vViewPos = -mvPos.xyz;
+    gl_Position = projectionMatrix * mvPos;
+  }
+`;
+
+const AURA_FRAGMENT = `
+  varying vec3 vNormal;
+  varying vec3 vViewPos;
+  varying vec3 vLocalPos;
+  void main() {
+    vec3 N = normalize(vNormal);
+    vec3 V = normalize(vViewPos);
+    float rim = pow(clamp(0.72 - abs(dot(N, V)), 0.0, 1.0), 3.2);
+    float side = smoothstep(-1.5, 1.5, vLocalPos.x);
+    vec3 warmCopper = vec3(0.85, 0.42, 0.22);
+    vec3 coolAqua = vec3(0.20, 0.62, 0.78);
+    vec3 col = mix(warmCopper, coolAqua, side);
+    gl_FragColor = vec4(col, rim * 0.24);
   }
 `;
 
@@ -171,33 +205,30 @@ const HAIR_FRAGMENT = `
   varying vec3 vColor;
   varying float vTip;
   void main() {
-    // Taper opacity gracefully toward the stray hair tip
-    float alpha = (1.0 - vTip) * 0.34;
-    gl_FragColor = vec4(vColor * 1.15, alpha);
+    float alpha = (1.0 - vTip) * 0.48;
+    gl_FragColor = vec4(vColor * 1.25, alpha);
   }
 `;
 
 const CURATED_HEX = [
-  "#F4E4C8", // Warm Silk Ivory
-  "#E3A66F", // Champagne Gold
-  "#C85947", // Burnt Terracotta Coral
-  "#A43D73", // Muted Plum Magenta
-  "#384AA2", // Deep Royal Indigo
-  "#5AB9C9", // Glacial Aqua
+  "#F2D7A8", // Warm Silk Cream
+  "#E6A85C", // Burnished Gold
+  "#D9582F", // Fiery Copper
+  "#B02868", // Berry Magenta
+  "#1E2F8F", // Royal Cobalt
+  "#29A6BC", // Glacial Cyan
 ];
 
 /**
- * Builds ONE merged BufferGeometry of 140 cohesive multi-filament yarn bands
- * tightly wound in a dense volumetric shell (r = 1.20 -> 1.90) with radial
- * over/under weave undulation + exact analytical tangent vectors for Kajiya-Kay
- * anisotropic silk shading.
+ * Builds ONE merged BufferGeometry of 165 tautly wound, silky multi-filament
+ * yarn bands (outer-to-inner for Early-Z) + 1,500 backlit wispy mohair arcs.
  */
 function buildFibrousYarnGeometry(): {
   yarnGeo: THREE.BufferGeometry;
   hairGeo: THREE.BufferGeometry;
 } {
-  const bandCount = 120;
-  const tubularSegments = 56;
+  const bandCount = 165;
+  const tubularSegments = 54;
   const radialSegments = 6;
 
   const positions: number[] = [];
@@ -218,12 +249,11 @@ function buildFibrousYarnGeometry(): {
   let vertexOffset = 0;
   const goldenRatio = 0.61803398875;
 
-  // Build outer-to-inner so GPU Early-Z rejects occluded interior fragments (massive speedup)
+  // Outer-to-inner order for GPU Early-Z rejection
   for (let b = bandCount - 1; b >= 0; b--) {
     const depthNorm = b / (bandCount - 1);
-    const baseRadius = 1.2 + Math.pow(depthNorm, 0.85) * 0.7;
+    const baseRadius = 1.28 + Math.pow(depthNorm, 0.82) * 0.64;
 
-    // Uniform 360-degree golden-spiral wrap angles
     const phi = Math.acos(1 - (2 * (b + 0.5)) / bandCount);
     const theta = Math.PI * (1 + Math.sqrt(5)) * b;
     const roll = (b * 1.618) % (Math.PI * 2);
@@ -232,22 +262,22 @@ function buildFibrousYarnGeometry(): {
       new THREE.Euler(phi, theta, roll)
     );
 
-    // Weighted curated color index (extra weight on ivory & champagne gold)
     const colorIdx = (b * goldenRatio) % 1.0;
     const dir = b % 2 === 0 ? 1 : -1;
-    const speed = dir * (0.35 + ((b * 37) % 100) / 180);
+    const speed = dir * (0.34 + ((b * 37) % 100) / 180);
     const offset = (b * 0.29) % 1.0;
-    const twist = 12.0 + (b % 5) * 3.0;
+    // Only 2–3 gentle lazy turns over the ENTIRE 360° loop (sleek combed silk, zero wicker!)
+    const twist = 2.0 + (b % 3) * 0.8;
 
-    // Slight organic weave undulation so outer yarn bands weave over/under
-    const weaveFreq = 3 + (b % 4);
-    const weaveAmp = 0.032 + depthNorm * 0.025;
-    const bandRadius = 0.036 + depthNorm * 0.018;
+    // Taut spherical tension (tiny subtle weave, zero lumpy twig kinks)
+    const weaveFreq = 2 + (b % 3);
+    const weaveAmp = 0.009 + depthNorm * 0.006;
+    const bandRadius = 0.025 + depthNorm * 0.011;
 
     const pts: THREE.Vector3[] = [];
     for (let i = 0; i < 48; i++) {
       const a = (i / 48) * Math.PI * 2;
-      const lat = Math.sin(a * weaveFreq + b) * 0.055;
+      const lat = Math.sin(a * weaveFreq + b) * 0.022;
       const r = baseRadius + Math.cos(a * weaveFreq + b * 0.7) * weaveAmp;
       const v = new THREE.Vector3(
         Math.cos(a) * Math.cos(lat) * r,
@@ -294,28 +324,27 @@ function buildFibrousYarnGeometry(): {
     vertexOffset += posAttr.count;
     tube.dispose();
 
-    // Generate delicate wispy backlit stray micro-hairs on outer 45% of bands
-    if (depthNorm > 0.55) {
+    // 1,500+ wispy backlit outer mohair micro-arcs hugging 1.00R -> 1.07R
+    if (depthNorm > 0.58) {
       const parentCol = new THREE.Color(
         CURATED_HEX[Math.floor(colorIdx * CURATED_HEX.length) % CURATED_HEX.length]
       );
-      const hairsForBand = 9;
+      const hairsForBand = 22;
       for (let h = 0; h < hairsForBand; h++) {
         const uPos = ((h + 0.5) / hairsForBand + b * 0.13) % 1.0;
         const p0 = curve.getPointAt(uPos);
         const tDir = curve.getTangentAt(uPos);
         const nDir = p0.clone().normalize();
-        const curlLen = 0.09 + ((b * 11 + h * 7) % 10) * 0.012;
+        const curlLen = 0.095 + ((b * 11 + h * 7) % 10) * 0.014;
 
-        // 2-segment tiny curved mohair wisp protruding slightly from the outer band
         const p1 = p0
           .clone()
-          .addScaledVector(nDir, curlLen * 0.55)
-          .addScaledVector(tDir, curlLen * 0.45);
+          .addScaledVector(nDir, curlLen * 0.52)
+          .addScaledVector(tDir, curlLen * 0.55);
         const p2 = p1
           .clone()
-          .addScaledVector(nDir, curlLen * 0.35)
-          .addScaledVector(tDir, curlLen * 0.65);
+          .addScaledVector(nDir, curlLen * 0.22)
+          .addScaledVector(tDir, curlLen * 0.78);
 
         hairPositions.push(p0.x, p0.y, p0.z, p1.x, p1.y, p1.z);
         hairPositions.push(p1.x, p1.y, p1.z, p2.x, p2.y, p2.z);
@@ -323,7 +352,7 @@ function buildFibrousYarnGeometry(): {
         for (let c = 0; c < 4; c++) {
           hairColors.push(parentCol.r, parentCol.g, parentCol.b);
         }
-        hairTips.push(0.0, 0.5, 0.5, 1.0);
+        hairTips.push(0.0, 0.45, 0.45, 1.0);
       }
     }
   }
@@ -362,8 +391,7 @@ function FibrousLightYarnOrb({ scrollProgress }: { scrollProgress: number }) {
     uniforms.uTime.value = elapsed;
 
     if (groupRef.current) {
-      // Cleanly framed below the hero headline (zero text collision, zero bottom clipping)
-      const targetY = THREE.MathUtils.lerp(-0.52, 0.22, Math.min(1, s * 1.4));
+      const targetY = THREE.MathUtils.lerp(-0.48, 0.22, Math.min(1, s * 1.4));
       const targetZ = THREE.MathUtils.lerp(0, -1.0, Math.min(1, s * 1.2));
       const targetScale = THREE.MathUtils.lerp(1.0, 1.12, Math.min(1, s * 1.2));
 
@@ -385,14 +413,27 @@ function FibrousLightYarnOrb({ scrollProgress }: { scrollProgress: number }) {
   });
 
   return (
-    <group ref={groupRef} position={[0, -0.52, 0]}>
-      {/* Layer 1: Deep pitch-dark inner occlusion core (prevents background leaking through crevices) */}
+    <group ref={groupRef} position={[0, -0.48, 0]}>
+      {/* Deep pitch-dark inner occlusion core */}
       <mesh>
-        <sphereGeometry args={[1.22, 32, 32]} />
-        <meshBasicMaterial color="#030205" />
+        <sphereGeometry args={[1.28, 32, 32]} />
+        <meshBasicMaterial color="#020204" />
       </mesh>
 
-      {/* Layer 2: 140 Densely Wound Multi-Filament Silk Yarn Bands (22 micro-fibers per band) */}
+      {/* Soft colored atmospheric aura bleeding softly into the black void */}
+      <mesh>
+        <sphereGeometry args={[2.18, 32, 32]} />
+        <shaderMaterial
+          vertexShader={AURA_VERTEX}
+          fragmentShader={AURA_FRAGMENT}
+          side={THREE.BackSide}
+          transparent
+          depthWrite={false}
+          blending={THREE.AdditiveBlending}
+        />
+      </mesh>
+
+      {/* 165 Tautly Wound Jewel-Toned Combed Silk Light Bands */}
       <mesh geometry={yarnGeo}>
         <shaderMaterial
           vertexShader={YARN_VERTEX}
@@ -401,7 +442,7 @@ function FibrousLightYarnOrb({ scrollProgress }: { scrollProgress: number }) {
         />
       </mesh>
 
-      {/* Layer 3: Wispy Backlit Outer Micro-Hairs ("Mohair Halo") */}
+      {/* 1,500+ Backlit Wispy Mohair Micro-Hairs */}
       <lineSegments geometry={hairGeo}>
         <shaderMaterial
           vertexShader={HAIR_VERTEX}
@@ -429,21 +470,20 @@ export function StudioOrbScene({ scrollProgress }: { scrollProgress: number }) {
           alpha: false,
           powerPreference: "high-performance",
           toneMapping: THREE.ACESFilmicToneMapping,
-          toneMappingExposure: 1.04,
+          toneMappingExposure: 1.02,
         }}
       >
         <color attach="background" args={["#000000"]} />
 
         <FibrousLightYarnOrb scrollProgress={scrollProgress} />
 
-        {/* Subtle gallery Bloom strictly on top silk highlights — ZERO dirty static Noise */}
         <EffectComposer multisampling={0}>
           <Bloom
             mipmapBlur
-            luminanceThreshold={0.86}
+            luminanceThreshold={0.78}
             luminanceSmoothing={0.35}
-            intensity={0.44}
-            radius={0.55}
+            intensity={0.55}
+            radius={0.62}
           />
         </EffectComposer>
       </Canvas>
