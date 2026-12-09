@@ -513,7 +513,7 @@ export function BlueYardExperience() {
       {/* 4. FIXED CHROME: Bottom-Left Section Odometer (01..05 / 05) */}
       <aside
         aria-label="Section Progress"
-        className={`fixed bottom-4 left-4 md:bottom-6 md:left-6 z-30 flex items-stretch bg-white/95 backdrop-blur-sm border border-[#090b11]/20 transition-all duration-500 ${
+        className={`fixed bottom-4 left-4 md:bottom-6 md:left-6 z-30 flex items-stretch bg-white/15 backdrop-blur-xs border border-[#090b11]/20 transition-all duration-500 ${
           activeSectionNum > 0
             ? "opacity-100 translate-y-0"
             : "opacity-0 translate-y-4 pointer-events-none"

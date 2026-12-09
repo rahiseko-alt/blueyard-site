@@ -12,16 +12,19 @@ export type WebGLThemeKey =
   | "team";
 
 /**
- * Exact 3-color simplex background palettes extracted from blueyard.com
- * (/webgl/theatre/blueyard/state.json & /_nuxt/DMtH1R3f.js)
+ * Exact 3-color background palettes calibrated against both blueyard.com state.json
+ * and the real screen recording frames across all 6 sections.
  */
-const BG_PALETTES: Record<WebGLThemeKey, [string, string, string]> = {
-  landing: ["#FF5050", "#D2AE41", "#FAF4C9"],
-  computing: ["#6936D7", "#53ADEF", "#FFFFFF"],
-  engineering: ["#F2FFFF", "#0075FF", "#2741F2"],
-  biology: ["#139F9F", "#BC40FF", "#E0FFFA"],
-  crypto: ["#780999", "#EC8E70", "#BEF7FF"],
-  team: ["#E6D8FA", "#FFF6F4", "#C489FA"],
+const BG_PALETTES: Record<
+  WebGLThemeKey,
+  { c1: string; c2: string; c3: string; satMix: number }
+> = {
+  landing: { c1: "#FFD9C4", c2: "#FFF0D8", c3: "#FFF6F0", satMix: 0.92 },
+  computing: { c1: "#7B4CE2", c2: "#A5A8F6", c3: "#ECE8FF", satMix: 0.88 },
+  engineering: { c1: "#4C8DF6", c2: "#B8D6FF", c3: "#F2F8FF", satMix: 0.85 },
+  biology: { c1: "#1EC9C6", c2: "#7CEAE4", c3: "#E3FFFD", satMix: 0.88 },
+  crypto: { c1: "#B7A0E8", c2: "#EA9EA6", c3: "#F3EBF7", satMix: 0.88 },
+  team: { c1: "#F4C2FF", c2: "#FFE3F6", c3: "#F9F0FF", satMix: 0.9 },
 };
 
 const SIMPLEX_NOISE_GLSL = `
@@ -71,19 +74,14 @@ float snoise(vec3 v){
   return 42.0 * dot(m*m, vec4(dot(p0,x0), dot(p1,x1), dot(p2,x2), dot(p3,x3)));
 }
 
-float fbm(vec3 p) {
-  float value = 0.0;
-  float amp = 0.5;
-  for (int i = 0; i < 5; i++) {
-    value += amp * snoise(p);
-    p *= 2.02;
-    amp *= 0.5;
-  }
-  return value;
+float hash21(vec2 p) {
+  p = fract(p * vec2(123.34, 456.21));
+  p += dot(p, p + 45.32);
+  return fract(p.x * p.y);
 }
 `;
 
-// 1. Background Simplex Noise Sphere (Yle)
+// 1. Vivid Luminous Background Sphere Shader (Yle)
 const BG_VERTEX = `
   varying vec3 vWorldPos;
   void main() {
@@ -99,25 +97,27 @@ const BG_FRAGMENT = `
   uniform vec3 uColor1;
   uniform vec3 uColor2;
   uniform vec3 uColor3;
+  uniform float uSatMix;
   varying vec3 vWorldPos;
   ${SIMPLEX_NOISE_GLSL}
 
   void main() {
     vec3 dir = normalize(vWorldPos);
-    vec3 p = dir * 1.45 + vec3(uMouse.x * 0.25, uMouse.y * 0.25, uTime * 0.06);
+    vec3 p = dir * 1.3 + vec3(uMouse.x * 0.22, uMouse.y * 0.22, uTime * 0.05);
     float n1 = snoise(p) * 0.5 + 0.5;
-    float n2 = snoise(p * 1.9 + vec3(3.1, -1.7, uTime * 0.09)) * 0.5 + 0.5;
-    float n3 = snoise(p * 3.1 - vec3(1.2, 2.4, uTime * 0.05)) * 0.5 + 0.5;
+    float n2 = snoise(p * 1.7 + vec3(2.4, -1.5, uTime * 0.07)) * 0.5 + 0.5;
 
-    vec3 col = mix(uColor3, uColor2, smoothstep(0.2, 0.85, n1 * 0.7 + n2 * 0.3));
-    col = mix(col, uColor1, smoothstep(0.42, 0.94, n2 * 0.6 + n3 * 0.4) * 0.56);
-    col = mix(vec3(1.0, 0.965, 0.957), col, 0.36);
+    // Smooth diagonal atmospheric gradient matching recording
+    float grad = clamp((dir.x * -0.45 + dir.y * 0.35) * 0.8 + 0.5 + (n1 - 0.5) * 0.35, 0.0, 1.0);
+    vec3 col = mix(uColor3, uColor2, smoothstep(0.08, 0.72, grad));
+    col = mix(col, uColor1, smoothstep(0.35, 0.98, grad * 0.7 + n2 * 0.38));
+    col = mix(vec3(1.0, 0.965, 0.957), col, uSatMix);
     gl_FragColor = vec4(col, 1.0);
   }
 `;
 
-// 2. Hero Core Sphere Shader (Ace/gce: 5-octave fBm + subsurface depth + 2-light Phong + Fresnel)
-const CORE_VERTEX = `
+// 2. HERO ORB — Luminous Pastel Peach-Coral-Cream Opalescent Sphere (matching step_6_shot_1)
+const HERO_CORE_VERTEX = `
   varying vec3 vNormal;
   varying vec3 vViewPos;
   varying vec3 vLocalPos;
@@ -130,14 +130,9 @@ const CORE_VERTEX = `
   }
 `;
 
-const CORE_FRAGMENT = `
+const HERO_CORE_FRAGMENT = `
   uniform float uTime;
   uniform vec2 uMouse;
-  uniform vec3 uAmbientColor;
-  uniform vec3 uCloudsColor;
-  uniform vec3 uFresnelColor;
-  uniform vec3 uLightColor1;
-  uniform vec3 uLightColor2;
   varying vec3 vNormal;
   varying vec3 vViewPos;
   varying vec3 vLocalPos;
@@ -146,65 +141,34 @@ const CORE_FRAGMENT = `
   void main() {
     vec3 N = normalize(vNormal);
     vec3 V = normalize(vViewPos);
+    float ndv = max(dot(N, V), 0.0);
+    float fresnel = pow(1.0 - ndv, 2.2);
 
-    // 5-octave 3D fBm clouds with internal domain warp for fluid plasma motion
-    vec3 baseP = vLocalPos * 2.5 + vec3(uTime * 0.18, -uTime * 0.13, uTime * 0.15) + vec3(uMouse * 0.3, 0.0);
-    float warp = snoise(baseP * 0.85 + vec3(0.0, uTime * 0.12, 0.0));
-    float cloud = fbm(baseP + vec3(warp * 0.42)) * 0.5 + 0.5;
-    float cloudMask = smoothstep(0.24, 0.78, cloud);
+    vec3 p = vLocalPos * 1.8 + vec3(uTime * 0.12, -uTime * 0.09, uTime * 0.1) + vec3(uMouse * 0.2, 0.0);
+    float n1 = snoise(p) * 0.5 + 0.5;
+    float n2 = snoise(p * 2.3 + vec3(1.7, 3.2, -uTime * 0.14)) * 0.5 + 0.5;
 
-    // Dual-light Phong (uShininess: 74)
-    vec3 L1 = normalize(vec3(0.62, 0.82, 0.65));
-    vec3 L2 = normalize(vec3(-0.78, -0.45, 0.48));
-    float diff1 = max(dot(N, L1), 0.0);
-    float diff2 = max(dot(N, L2), 0.0);
-    vec3 H1 = normalize(L1 + V);
-    vec3 H2 = normalize(L2 + V);
-    float spec1 = pow(max(dot(N, H1), 0.0), 74.0);
-    float spec2 = pow(max(dot(N, H2), 0.0), 36.0);
+    // Bright translucent pastel peach, warm cream-gold & coral-pink
+    vec3 creamGold = vec3(1.0, 0.92, 0.80);
+    vec3 peach = vec3(1.0, 0.71, 0.62);
+    vec3 coralPink = vec3(0.97, 0.49, 0.48);
+    vec3 pearlescentRim = vec3(1.0, 0.95, 0.92);
 
-    vec3 deepShadow = vec3(0.28, 0.04, 0.12);
-    vec3 base = mix(uAmbientColor, uCloudsColor, cloudMask);
-    base = mix(deepShadow, base, 0.32 + 0.68 * (diff1 * 0.85 + 0.25));
+    vec3 col = mix(creamGold, peach, smoothstep(0.18, 0.85, n1 * 0.65 + (1.0 - ndv) * 0.45));
+    col = mix(col, coralPink, smoothstep(0.35, 0.92, n2 * 0.7 + fresnel * 0.55) * 0.72);
+    // Warm top-left illumination
+    float key = max(dot(N, normalize(vec3(-0.35, 0.75, 0.65))), 0.0);
+    col = mix(col, creamGold, key * 0.38);
+    // Soft opalescent rim melting smoothly into the background
+    col = mix(col, pearlescentRim, pow(fresnel, 1.7) * 0.72);
 
-    vec3 lit = base * (0.58 + diff1 * 0.68 * uLightColor1 + diff2 * 0.48 * uLightColor2);
-    lit += spec1 * uLightColor1 * 0.9 + spec2 * uLightColor2 * 0.4;
-
-    // Pearlescent Fresnel atmospheric rim (#F5E5E2)
-    float fresnel = pow(1.0 - max(dot(N, V), 0.0), 2.6);
-    lit = mix(lit, uFresnelColor, fresnel * 0.84);
-
-    gl_FragColor = vec4(lit, 0.98);
+    float edgeAlpha = smoothstep(0.0, 0.22, ndv) * 0.92;
+    gl_FragColor = vec4(col, edgeAlpha);
   }
 `;
 
-// Soft additive optical bloom atmosphere halo around the hero sphere
-const HALO_VERTEX = `
-  varying vec3 vNormal;
-  varying vec3 vViewPos;
-  void main() {
-    vNormal = normalize(normalMatrix * normal);
-    vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
-    vViewPos = -mvPos.xyz;
-    gl_Position = projectionMatrix * mvPos;
-  }
-`;
-
-const HALO_FRAGMENT = `
-  uniform vec3 uGlowColor;
-  uniform float uIntensity;
-  varying vec3 vNormal;
-  varying vec3 vViewPos;
-  void main() {
-    vec3 N = normalize(vNormal);
-    vec3 V = normalize(vViewPos);
-    float rim = pow(clamp(0.68 - dot(N, V), 0.0, 1.0), 2.8);
-    gl_FragColor = vec4(uGlowColor, rim * uIntensity);
-  }
-`;
-
-// 3. Ultra-fine 24,000 Surface Particle Shell (pce)
-const SHELL_VERTEX = `
+// Hero Stippled Crimson-Coral & White Glitter Particle Cloud (28,000 fine specks)
+const HERO_SHELL_VERTEX = `
   uniform float uTime;
   uniform vec2 uMouse;
   uniform float uPointScale;
@@ -212,64 +176,63 @@ const SHELL_VERTEX = `
   attribute float aSize;
   varying float vSeed;
   varying float vRim;
-  varying float vCloud;
+  varying float vCluster;
   ${SIMPLEX_NOISE_GLSL}
 
   void main() {
     vSeed = aSeed;
     vec3 dir = normalize(position);
 
-    float n1 = snoise(dir * 2.4 + vec3(uTime * 0.28, -uTime * 0.19, aSeed * 3.7));
-    float n2 = snoise(dir * 2.4 + vec3(-uTime * 0.22, uTime * 0.25, aSeed * 6.1));
+    float n1 = snoise(dir * 2.6 + vec3(uTime * 0.18, -uTime * 0.14, aSeed * 2.5));
+    float n2 = snoise(dir * 4.2 + vec3(-uTime * 0.15, uTime * 0.2, aSeed * 5.1));
     vec3 tangent = normalize(cross(dir, vec3(0.0, 1.0, 0.001)));
     vec3 bitangent = normalize(cross(dir, tangent));
 
-    vec3 displaced = position + (tangent * n1 + bitangent * n2) * 0.26;
-    displaced = normalize(displaced) * (2.97 + n1 * 0.13 + sin(uTime * 1.3 + aSeed * 14.0) * 0.035);
-    displaced.x += uMouse.x * 0.16 * (0.4 + abs(n1));
-    displaced.y += uMouse.y * 0.16 * (0.4 + abs(n2));
+    vec3 displaced = position + (tangent * n1 + bitangent * n2) * 0.22;
+    displaced = normalize(displaced) * (3.01 + n1 * 0.07);
+    displaced.x += uMouse.x * 0.12;
+    displaced.y += uMouse.y * 0.12;
 
-    vCloud = n1 * 0.5 + 0.5;
     vec4 mvPos = modelViewMatrix * vec4(displaced, 1.0);
     vec3 viewDir = normalize(-mvPos.xyz);
     vec3 viewNormal = normalize(normalMatrix * normalize(displaced));
-    vRim = pow(1.0 - max(dot(viewNormal, viewDir), 0.0), 1.9);
+    float ndv = max(dot(viewNormal, viewDir), 0.0);
+    vRim = 1.0 - ndv;
 
-    gl_PointSize = aSize * uPointScale * (11.5 / max(1.0, -mvPos.z));
+    // Concentrate dense stippled coral-red & white glitter in organic front-center swirls
+    vCluster = smoothstep(-0.15, 0.68, n1 * 0.6 + n2 * 0.4 + ndv * 0.55);
+
+    gl_PointSize = aSize * uPointScale * (9.5 / max(1.0, -mvPos.z));
     gl_Position = projectionMatrix * mvPos;
   }
 `;
 
-const SHELL_FRAGMENT = `
+const HERO_SHELL_FRAGMENT = `
   varying float vSeed;
   varying float vRim;
-  varying float vCloud;
+  varying float vCluster;
 
   void main() {
     float d = length(gl_PointCoord - 0.5);
     if (d > 0.5) discard;
 
-    vec3 base1 = vec3(0.867, 0.298, 0.298);
-    vec3 base2 = vec3(1.0, 0.584, 0.322);
-    vec3 edge1 = vec3(0.988, 0.608, 0.494);
-    vec3 edge2 = vec3(1.0, 0.745, 0.529);
-    vec3 shadowCol = vec3(0.176, 0.020, 0.153);
+    // Crimson-coral stipples + sparkling warm white/gold glitter specks
+    vec3 crimson = vec3(0.86, 0.19, 0.16);
+    vec3 coral = vec3(0.97, 0.45, 0.33);
+    vec3 whiteSpark = vec3(1.0, 0.97, 0.92);
 
-    vec3 col = mix(base1, base2, vCloud);
-    col = mix(col, mix(edge1, edge2, vSeed), vRim * 0.8);
-    col = mix(shadowCol, col, 0.5 + 0.5 * (1.0 - d * 1.1));
-
-    if (vSeed > 0.98) {
-      col = vec3(1.0, 0.92, 0.82) * 1.8;
+    vec3 col = mix(crimson, coral, fract(vSeed * 7.13));
+    if (vSeed > 0.72) {
+      col = whiteSpark;
     }
 
-    float alpha = smoothstep(0.5, 0.08, d) * (0.38 + vRim * 0.52);
+    float alpha = smoothstep(0.5, 0.08, d) * vCluster * (0.45 + (vSeed > 0.72 ? 0.45 : 0.28));
     gl_FragColor = vec4(col, alpha);
   }
 `;
 
-// 4. Ultra-fine 6,000 Additive Corona Flare Filaments (wce)
-const FLARE_VERTEX = `
+// Hero Rim Stardust Dispersion (5,000 delicate white/cream sparks drifting off upper rim)
+const HERO_FLARE_VERTEX = `
   uniform float uTime;
   uniform vec2 uMouse;
   uniform float uPointScale;
@@ -277,52 +240,161 @@ const FLARE_VERTEX = `
   attribute float aPhase;
   attribute float aSize;
   varying float vLife;
-  varying float vPhase;
 
   void main() {
-    vPhase = aPhase;
-    float life = fract(aPhase + uTime * 0.15);
+    float life = fract(aPhase + uTime * 0.14);
     vLife = life;
 
-    float radius = 2.92 + life * 0.78;
-    float swirl = aAngle + life * 0.32 + sin(uTime * 0.55 + aAngle * 4.0) * 0.09;
+    float radius = 2.98 + life * 0.52;
+    float swirl = aAngle + sin(uTime * 0.4 + aAngle * 6.0) * 0.06;
     vec3 pos = vec3(
       cos(swirl) * radius,
       sin(swirl) * radius,
-      sin(aAngle * 6.0 + uTime * 0.8) * 0.28 * life
+      sin(aAngle * 7.0 + uTime * 0.6) * 0.25 * life
     );
-    pos.x += uMouse.x * 0.24 * life;
-    pos.y += uMouse.y * 0.24 * life;
+    pos.x += uMouse.x * 0.18 * life;
+    pos.y += uMouse.y * 0.18 * life;
 
     vec4 mvPos = modelViewMatrix * vec4(pos, 1.0);
-    gl_PointSize = aSize * uPointScale * (1.0 - life * 0.6) * (13.0 / max(1.0, -mvPos.z));
+    gl_PointSize = aSize * uPointScale * (1.0 - life * 0.55) * (9.5 / max(1.0, -mvPos.z));
     gl_Position = projectionMatrix * mvPos;
   }
 `;
 
-const FLARE_FRAGMENT = `
+const HERO_FLARE_FRAGMENT = `
   varying float vLife;
-  varying float vPhase;
-
   void main() {
     float d = length(gl_PointCoord - 0.5);
     if (d > 0.5) discard;
-
-    vec3 coral = vec3(1.0, 0.24, 0.18);
-    vec3 cyan = vec3(0.54, 0.93, 0.94);
-    vec3 col = mix(coral, cyan, smoothstep(0.3, 0.95, vPhase));
-
     float fade = sin(vLife * 3.14159265);
-    float alpha = smoothstep(0.5, 0.02, d) * fade * 0.45;
-    gl_FragColor = vec4(col, alpha);
+    vec3 col = vec3(1.0, 0.97, 0.93);
+    gl_FragColor = vec4(col, smoothstep(0.5, 0.05, d) * fade * 0.72);
   }
 `;
 
-// 5. Computing Orb Traveling Data-Pulse Ribbon Shader (f6 / Xce+Yce)
-const RIBBON_VERTEX = `
-  varying vec2 vUv;
+// 3. SECTION 01 COMPUTING ORB — Translucent Glass Sphere w/ Undulating Silver-Rainbow Ribbed Wave Bands (step_26)
+const COMP_VERTEX = `
   varying vec3 vNormal;
   varying vec3 vViewPos;
+  varying vec3 vLocalPos;
+  void main() {
+    vLocalPos = position;
+    vNormal = normalize(normalMatrix * normal);
+    vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+    vViewPos = -mvPos.xyz;
+    gl_Position = projectionMatrix * mvPos;
+  }
+`;
+
+const COMP_FRAGMENT = `
+  uniform float uTime;
+  varying vec3 vNormal;
+  varying vec3 vViewPos;
+  varying vec3 vLocalPos;
+  ${SIMPLEX_NOISE_GLSL}
+
+  void main() {
+    vec3 N = normalize(vNormal);
+    vec3 V = normalize(vViewPos);
+    float ndv = max(dot(N, V), 0.0);
+    float fresnel = pow(1.0 - ndv, 2.2);
+
+    // Organic flowing liquid-chrome ribbed contour bands wrapping the translucent glass orb
+    vec3 p = normalize(vLocalPos);
+    float warp = snoise(p * 2.1 + vec3(uTime * 0.18, -uTime * 0.12, uTime * 0.1));
+    float bandMask = smoothstep(0.05, 0.35, sin((p.y * 5.0 + warp * 2.6) * 3.14159));
+    float fineRibs = sin((p.y * 38.0 + warp * 18.0) - uTime * 2.0) * 0.5 + 0.5;
+    float ribLine = smoothstep(0.42, 0.88, fineRibs) * bandMask;
+
+    // Iridescent rainbow rim shimmer (#89D8FF, #F497FF, #FFF3B0)
+    vec3 rainbow = 0.65 + 0.35 * cos(6.28318 * (fresnel * 1.4 + warp * 0.5 + vec3(0.0, 0.33, 0.67)));
+    vec3 glassTint = vec3(0.84, 0.90, 0.99);
+    vec3 chromeSilver = vec3(0.44, 0.55, 0.66);
+
+    vec3 col = mix(glassTint, chromeSilver, ribLine * 0.72);
+    // Specular rainbow highlights along curved ribs & rim
+    float spec = pow(max(dot(reflect(-V, N), normalize(vec3(0.5, 0.8, 0.6))), 0.0), 18.0);
+    col = mix(col, rainbow, fresnel * 0.75 + ribLine * spec * 0.6);
+    col += vec3(1.0) * spec * 0.55;
+
+    float alpha = 0.28 + ribLine * 0.52 + fresnel * 0.62;
+    gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.96));
+  }
+`;
+
+// 4. SECTION 02 ENGINEERING ORB — Massive Brushed-Silver Metallic Sphere w/ Beveled Circuit Panels (step_36)
+const ENG_VERTEX = `
+  varying vec3 vNormal;
+  varying vec3 vViewPos;
+  varying vec2 vUv;
+  varying vec3 vLocalPos;
+  void main() {
+    vUv = uv;
+    vLocalPos = position;
+    vNormal = normalize(normalMatrix * normal);
+    vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+    vViewPos = -mvPos.xyz;
+    gl_Position = projectionMatrix * mvPos;
+  }
+`;
+
+const ENG_FRAGMENT = `
+  uniform float uTime;
+  varying vec3 vNormal;
+  varying vec3 vViewPos;
+  varying vec2 vUv;
+  varying vec3 vLocalPos;
+  ${SIMPLEX_NOISE_GLSL}
+
+  void main() {
+    vec3 N = normalize(vNormal);
+    vec3 V = normalize(vViewPos);
+    float fresnel = pow(1.0 - max(dot(N, V), 0.0), 2.4);
+
+    // Spherical tech-panel circuit seam grid (multi-scale rectilinear plates)
+    vec2 gridUv = vec2(vUv.x * 26.0, vUv.y * 14.0);
+    vec2 id = floor(gridUv);
+    vec2 f = fract(gridUv);
+    float rnd = hash21(id);
+
+    // Sub-divide select tiles for authentic interlocking mechanical panels
+    vec2 subUv = gridUv * 2.0;
+    vec2 subF = fract(subUv);
+    float lineW = 0.055;
+    float seamX = step(f.x, lineW) + step(1.0 - lineW, f.x);
+    float seamY = step(f.y, lineW) + step(1.0 - lineW, f.y);
+    float subSeam = (rnd > 0.45) ? (step(subF.x, 0.06) * step(0.3, f.y) + step(subF.y, 0.06) * step(0.3, f.x)) : 0.0;
+    float seam = clamp(seamX + seamY + subSeam * 0.7, 0.0, 1.0);
+
+    // Subtle brushed-steel metallic shading + cool sky/cobalt environment reflection
+    vec3 L1 = normalize(vec3(0.45, 0.85, 0.6));
+    vec3 L2 = normalize(vec3(-0.7, -0.3, 0.5));
+    float diff = max(dot(N, L1), 0.0);
+    float spec1 = pow(max(dot(N, normalize(L1 + V)), 0.0), 42.0);
+    float spec2 = pow(max(dot(N, normalize(L2 + V)), 0.0), 16.0);
+
+    vec3 steelDark = vec3(0.36, 0.48, 0.74);
+    vec3 steelLight = vec3(0.84, 0.91, 0.98);
+    vec3 chromeWhite = vec3(0.98, 0.99, 1.0);
+
+    float tileTone = 0.88 + rnd * 0.18;
+    vec3 col = mix(steelDark, steelLight, diff * 0.75 + 0.25) * tileTone;
+    col += chromeWhite * spec1 * 0.75 + vec3(0.55, 0.75, 1.0) * spec2 * 0.35;
+    col = mix(col, chromeWhite, fresnel * 0.65);
+
+    // Etched beveled dark-cobalt panel seams with subtle bright edge highlight
+    vec3 seamCol = vec3(0.18, 0.28, 0.56);
+    col = mix(col, seamCol, seam * 0.62);
+
+    gl_FragColor = vec4(col, 0.98);
+  }
+`;
+
+// 5. SECTION 03 BIOLOGY ORB — Translucent Cyan Glass Sphere w/ Crisp Glowing Hexagonal Mesh (step_30)
+const BIO_HEX_VERTEX = `
+  varying vec3 vNormal;
+  varying vec3 vViewPos;
+  varying vec2 vUv;
   void main() {
     vUv = uv;
     vNormal = normalize(normalMatrix * normal);
@@ -332,69 +404,67 @@ const RIBBON_VERTEX = `
   }
 `;
 
-const RIBBON_FRAGMENT = `
+const BIO_HEX_FRAGMENT = `
   uniform float uTime;
-  uniform vec3 uBaseColor;
-  uniform vec3 uPulseColor;
-  uniform float uSpeed;
-  uniform float uOffset;
+  varying vec3 vNormal;
+  varying vec3 vViewPos;
   varying vec2 vUv;
-  varying vec3 vNormal;
-  varying vec3 vViewPos;
+
+  // Exact 2D hexagonal distance field for crisp geodesic honeycomb mesh
+  float hexDist(vec2 p) {
+    p = abs(p);
+    float c = dot(p, normalize(vec2(1.0, 1.7320508)));
+    return max(c, p.x);
+  }
+
+  float hexEdge(vec2 uv) {
+    vec2 r = vec2(1.0, 1.7320508);
+    vec2 h = r * 0.5;
+    vec2 a = mod(uv, r) - h;
+    vec2 b = mod(uv - h, r) - h;
+    vec2 gv = dot(a, a) < dot(b, b) ? a : b;
+    float d = 0.5 - hexDist(gv);
+    return smoothstep(0.065, 0.015, d);
+  }
 
   void main() {
     vec3 N = normalize(vNormal);
     vec3 V = normalize(vViewPos);
-    float fresnel = pow(1.0 - abs(dot(N, V)), 2.2);
+    float ndv = max(dot(N, V), 0.0);
+    float fresnel = pow(1.0 - ndv, 2.3);
 
-    // Traveling sharp HDR highlight pulse along the braided optical thread
-    float wave = sin(vUv.x * 18.8495 - uTime * uSpeed + uOffset) * 0.5 + 0.5;
-    float pulse = pow(wave, 14.0);
+    vec2 hUv = vec2(vUv.x * 38.0, vUv.y * 19.0);
+    float mesh = hexEdge(hUv);
 
-    vec3 col = mix(uBaseColor, vec3(1.0), fresnel * 0.55);
-    col += uPulseColor * pulse * 1.65;
-    gl_FragColor = vec4(col, 0.92);
+    vec3 cyanGlass = vec3(0.28, 0.85, 0.86);
+    vec3 lavenderTint = vec3(0.75, 0.72, 0.96);
+    vec3 meshGlow = vec3(0.92, 1.0, 1.0);
+
+    vec3 col = mix(cyanGlass, lavenderTint, smoothstep(0.2, 0.9, vUv.y) * 0.45);
+    col = mix(col, meshGlow, mesh * 0.85);
+    col = mix(col, vec3(0.88, 1.0, 0.98), fresnel * 0.75);
+
+    float alpha = 0.24 + mesh * 0.56 + fresnel * 0.52;
+    gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.94));
   }
 `;
 
-// 6. Biology Cellular Iridescent Glass Shader (Oue: hex micro-structure + mint sheen + lavender attenuation)
-const BIO_VERTEX = `
+// 6. SECTION 04 CRYPTO ORB — Soft Translucent Lavender-Pink Glass Bubble (step_34)
+const CRYPTO_GLASS_FRAGMENT = `
   varying vec3 vNormal;
   varying vec3 vViewPos;
-  varying vec3 vLocalPos;
-  void main() {
-    vLocalPos = position;
-    vNormal = normalize(normalMatrix * normal);
-    vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
-    vViewPos = -mvPos.xyz;
-    gl_Position = projectionMatrix * mvPos;
-  }
-`;
-
-const BIO_FRAGMENT = `
-  uniform float uTime;
-  varying vec3 vNormal;
-  varying vec3 vViewPos;
-  varying vec3 vLocalPos;
-  ${SIMPLEX_NOISE_GLSL}
-
   void main() {
     vec3 N = normalize(vNormal);
     vec3 V = normalize(vViewPos);
-    float fresnel = pow(1.0 - max(dot(N, V), 0.0), 2.4);
+    float ndv = max(dot(N, V), 0.0);
+    float fresnel = pow(1.0 - ndv, 2.1);
 
-    float cell = snoise(vLocalPos * 5.2 + vec3(0.0, uTime * 0.25, uTime * 0.18));
-    float ridge = smoothstep(0.15, 0.85, abs(cell));
+    vec3 lavender = vec3(0.85, 0.73, 0.93);
+    vec3 pinkGlow = vec3(0.96, 0.65, 0.84);
+    vec3 col = mix(lavender, pinkGlow, fresnel * 0.75);
+    col += vec3(1.0, 0.92, 0.98) * pow(fresnel, 3.0) * 0.55;
 
-    vec3 mint = vec3(0.259, 1.0, 0.804);       // #42FFCD
-    vec3 lavender = vec3(0.835, 0.541, 0.973); // #D58AF8
-    vec3 teal = vec3(0.075, 0.624, 0.624);     // #139F9F
-
-    vec3 col = mix(teal, lavender, ridge * 0.65);
-    col = mix(col, mint, fresnel * 0.85);
-    col += vec3(0.85, 1.0, 0.98) * pow(fresnel, 4.0) * 0.7;
-
-    float alpha = 0.38 + fresnel * 0.56;
+    float alpha = 0.18 + fresnel * 0.54;
     gl_FragColor = vec4(col, alpha);
   }
 `;
@@ -447,16 +517,22 @@ export function BlueYardWebGL({
       500
     );
     camera.setFocalLength(50);
-    camera.position.set(0, 3.1, 16.6);
+    camera.position.set(0, 1.2, 13.5);
 
-    const ambientLight = new THREE.AmbientLight(0xffffff, 1.25);
-    scene.add(ambientLight);
-    const sunLight = new THREE.DirectionalLight(0xe7b56b, 2.4);
-    sunLight.position.set(6, 8, 7);
-    scene.add(sunLight);
-    const fillLight = new THREE.DirectionalLight(0x7ba5e6, 1.5);
-    fillLight.position.set(-7, -4, 6);
-    scene.add(fillLight);
+    // Multi-color studio lights so the Team disco ball reflects pink, gold, blue & teal
+    scene.add(new THREE.AmbientLight(0xffffff, 1.1));
+    const pinkLight = new THREE.DirectionalLight(0xff77c8, 2.6);
+    pinkLight.position.set(6, 5, 6);
+    scene.add(pinkLight);
+    const goldLight = new THREE.DirectionalLight(0xffd97d, 2.4);
+    goldLight.position.set(4, -2, 8);
+    scene.add(goldLight);
+    const blueLight = new THREE.DirectionalLight(0x4f7cff, 2.2);
+    blueLight.position.set(-7, 5, 5);
+    scene.add(blueLight);
+    const tealLight = new THREE.DirectionalLight(0x3ad6c8, 1.8);
+    tealLight.position.set(-5, -6, 6);
+    scene.add(tealLight);
 
     const disposables: Array<{ dispose: () => void }> = [];
     const track = <T extends { dispose: () => void }>(obj: T): T => {
@@ -470,9 +546,10 @@ export function BlueYardWebGL({
     const bgUniforms = {
       uTime: { value: 0 },
       uMouse: { value: new THREE.Vector2(0, 0) },
-      uColor1: { value: new THREE.Color(BG_PALETTES.landing[0]) },
-      uColor2: { value: new THREE.Color(BG_PALETTES.landing[1]) },
-      uColor3: { value: new THREE.Color(BG_PALETTES.landing[2]) },
+      uColor1: { value: new THREE.Color(BG_PALETTES.landing.c1) },
+      uColor2: { value: new THREE.Color(BG_PALETTES.landing.c2) },
+      uColor3: { value: new THREE.Color(BG_PALETTES.landing.c3) },
+      uSatMix: { value: BG_PALETTES.landing.satMix },
     };
     const bgMesh = new THREE.Mesh(
       track(new THREE.SphereGeometry(1, 20, 20)),
@@ -486,63 +563,36 @@ export function BlueYardWebGL({
         })
       )
     );
-    bgMesh.scale.setScalar(42);
+    bgMesh.scale.setScalar(48);
     bgMesh.renderOrder = -1;
     scene.add(bgMesh);
 
     // ------------------------------------------------------------------
-    // B. HERO 3-LAYER LANDING SPHERE + VOLUMETRIC HALO
+    // B. HERO ORB (step_6_shot_1): Pastel Peach-Coral Dome rising from bottom
     // ------------------------------------------------------------------
     const landingGroup = new THREE.Group();
-    landingGroup.position.set(0, -4, 8);
-    landingGroup.rotation.x = 2;
     scene.add(landingGroup);
 
-    const coreUniforms = {
+    const heroCoreUniforms = {
       uTime: { value: 0 },
       uMouse: { value: new THREE.Vector2(0, 0) },
-      uAmbientColor: { value: new THREE.Color("#FFA077") },
-      uCloudsColor: { value: new THREE.Color("#DB1010") },
-      uFresnelColor: { value: new THREE.Color("#F5E5E2") },
-      uLightColor1: { value: new THREE.Color("#E7B56B") },
-      uLightColor2: { value: new THREE.Color("#B82E51") },
     };
-    const coreSphere = new THREE.Mesh(
-      track(new THREE.SphereGeometry(1, 64, 64)),
+    const heroCore = new THREE.Mesh(
+      track(new THREE.SphereGeometry(3.0, 64, 64)),
       track(
         new THREE.ShaderMaterial({
-          vertexShader: CORE_VERTEX,
-          fragmentShader: CORE_FRAGMENT,
-          uniforms: coreUniforms,
-          transparent: true,
-        })
-      )
-    );
-    coreSphere.scale.setScalar(3);
-    landingGroup.add(coreSphere);
-
-    // Optical Bloom Atmospheric Halo
-    const haloMesh = new THREE.Mesh(
-      track(new THREE.SphereGeometry(3.48, 48, 48)),
-      track(
-        new THREE.ShaderMaterial({
-          vertexShader: HALO_VERTEX,
-          fragmentShader: HALO_FRAGMENT,
-          uniforms: {
-            uGlowColor: { value: new THREE.Color("#FF8E64") },
-            uIntensity: { value: 0.72 },
-          },
-          side: THREE.BackSide,
+          vertexShader: HERO_CORE_VERTEX,
+          fragmentShader: HERO_CORE_FRAGMENT,
+          uniforms: heroCoreUniforms,
           transparent: true,
           depthWrite: false,
-          blending: THREE.AdditiveBlending,
         })
       )
     );
-    landingGroup.add(haloMesh);
+    landingGroup.add(heroCore);
 
-    // Layer 2: 24,000 Ultra-Fine Surface Curl-Noise Particles
-    const shellCount = 24000;
+    // 28,000 fine stippled crimson-coral & white glitter specks
+    const shellCount = 28000;
     const shellPos = new Float32Array(shellCount * 3);
     const shellSeed = new Float32Array(shellCount);
     const shellSize = new Float32Array(shellCount);
@@ -551,352 +601,336 @@ export function BlueYardWebGL({
       const y = 1 - (i / (shellCount - 1)) * 2;
       const rAtY = Math.sqrt(Math.max(0, 1 - y * y));
       const theta = goldenAngle * i;
-      const rad = 2.97;
-      shellPos[i * 3] = Math.cos(theta) * rAtY * rad;
-      shellPos[i * 3 + 1] = y * rad;
-      shellPos[i * 3 + 2] = Math.sin(theta) * rAtY * rad;
+      shellPos[i * 3] = Math.cos(theta) * rAtY * 3.01;
+      shellPos[i * 3 + 1] = y * 3.01;
+      shellPos[i * 3 + 2] = Math.sin(theta) * rAtY * 3.01;
       shellSeed[i] = Math.random();
-      shellSize[i] = 1.2 + Math.random() * 2.1;
+      shellSize[i] = 1.0 + Math.random() * 1.9;
     }
     const shellGeo = track(new THREE.BufferGeometry());
     shellGeo.setAttribute("position", new THREE.BufferAttribute(shellPos, 3));
     shellGeo.setAttribute("aSeed", new THREE.BufferAttribute(shellSeed, 1));
     shellGeo.setAttribute("aSize", new THREE.BufferAttribute(shellSize, 1));
-    const shellUniforms = {
+    const heroShellUniforms = {
       uTime: { value: 0 },
       uMouse: { value: new THREE.Vector2(0, 0) },
       uPointScale: { value: dpr },
     };
-    const shellPoints = new THREE.Points(
-      shellGeo,
-      track(
-        new THREE.ShaderMaterial({
-          vertexShader: SHELL_VERTEX,
-          fragmentShader: SHELL_FRAGMENT,
-          uniforms: shellUniforms,
-          transparent: true,
-          depthWrite: false,
-        })
+    landingGroup.add(
+      new THREE.Points(
+        shellGeo,
+        track(
+          new THREE.ShaderMaterial({
+            vertexShader: HERO_SHELL_VERTEX,
+            fragmentShader: HERO_SHELL_FRAGMENT,
+            uniforms: heroShellUniforms,
+            transparent: true,
+            depthWrite: false,
+          })
+        )
       )
     );
-    landingGroup.add(shellPoints);
 
-    // Layer 3: 6,000 Fine Additive Corona Flare Filaments
-    const flareCount = 6000;
+    // 5,000 delicate white stardust rim sparks
+    const flareCount = 5000;
     const flarePos = new Float32Array(flareCount * 3);
     const flareAngle = new Float32Array(flareCount);
     const flarePhase = new Float32Array(flareCount);
     const flareSize = new Float32Array(flareCount);
     for (let i = 0; i < flareCount; i++) {
       const a = (i / flareCount) * Math.PI * 2 + (Math.random() - 0.5) * 0.08;
-      flarePos[i * 3] = Math.cos(a) * 2.92;
-      flarePos[i * 3 + 1] = Math.sin(a) * 2.92;
+      flarePos[i * 3] = Math.cos(a) * 2.98;
+      flarePos[i * 3 + 1] = Math.sin(a) * 2.98;
       flarePos[i * 3 + 2] = 0;
       flareAngle[i] = a;
       flarePhase[i] = Math.random();
-      flareSize[i] = 1.4 + Math.random() * 2.6;
+      flareSize[i] = 1.1 + Math.random() * 2.0;
     }
     const flareGeo = track(new THREE.BufferGeometry());
     flareGeo.setAttribute("position", new THREE.BufferAttribute(flarePos, 3));
     flareGeo.setAttribute("aAngle", new THREE.BufferAttribute(flareAngle, 1));
     flareGeo.setAttribute("aPhase", new THREE.BufferAttribute(flarePhase, 1));
     flareGeo.setAttribute("aSize", new THREE.BufferAttribute(flareSize, 1));
-    const flareUniforms = {
+    const heroFlareUniforms = {
       uTime: { value: 0 },
       uMouse: { value: new THREE.Vector2(0, 0) },
       uPointScale: { value: dpr },
     };
-    const flarePoints = new THREE.Points(
-      flareGeo,
-      track(
-        new THREE.ShaderMaterial({
-          vertexShader: FLARE_VERTEX,
-          fragmentShader: FLARE_FRAGMENT,
-          uniforms: flareUniforms,
-          transparent: true,
-          depthWrite: false,
-          blending: THREE.AdditiveBlending,
-        })
+    landingGroup.add(
+      new THREE.Points(
+        flareGeo,
+        track(
+          new THREE.ShaderMaterial({
+            vertexShader: HERO_FLARE_VERTEX,
+            fragmentShader: HERO_FLARE_FRAGMENT,
+            uniforms: heroFlareUniforms,
+            transparent: true,
+            depthWrite: false,
+            blending: THREE.AdditiveBlending,
+          })
+        )
       )
     );
-    landingGroup.add(flarePoints);
 
     // ------------------------------------------------------------------
-    // C. 01 COMPUTING ORB: 24 Braided Optical-Fiber Ribbons w/ Traveling Pulses
+    // C. 01 COMPUTING ORB (step_26): Translucent Glass w/ Silver-Rainbow Ribbed Waves
     // ------------------------------------------------------------------
     const computingGroup = new THREE.Group();
-    const compCore = new THREE.Mesh(
-      track(new THREE.SphereGeometry(2.05, 48, 48)),
+    const compUniforms = { uTime: { value: 0 } };
+    const compSphere = new THREE.Mesh(
+      track(new THREE.SphereGeometry(2.65, 64, 64)),
       track(
-        new THREE.MeshPhysicalMaterial({
-          color: "#F0E3FA",
-          roughness: 0.14,
-          metalness: 0.65,
-          clearcoat: 1.0,
-          clearcoatRoughness: 0.1,
-          iridescence: 0.85,
-          emissive: "#6936D7",
-          emissiveIntensity: 0.14,
+        new THREE.ShaderMaterial({
+          vertexShader: COMP_VERTEX,
+          fragmentShader: COMP_FRAGMENT,
+          uniforms: compUniforms,
+          transparent: true,
+          depthWrite: false,
         })
       )
     );
-    computingGroup.add(compCore);
-
-    const ribbonMats: THREE.ShaderMaterial[] = [];
-    for (let i = 0; i < 20; i++) {
-      const pts: THREE.Vector3[] = [];
-      const tilt = (i / 20) * Math.PI;
-      const freq = 2 + (i % 3);
-      const rad = 2.24 + (i % 4) * 0.11;
-      for (let s = 0; s <= 72; s++) {
-        const t = (s / 72) * Math.PI * 2;
-        const x = Math.cos(t) * rad;
-        const y = Math.sin(t) * Math.cos(tilt) * rad + Math.sin(t * freq) * 0.16;
-        const z = Math.sin(t) * Math.sin(tilt) * rad;
-        pts.push(new THREE.Vector3(x, y, z));
-      }
-      const curve = new THREE.CatmullRomCurve3(pts, true);
-      const tubeGeo = track(new THREE.TubeGeometry(curve, 96, i % 3 === 0 ? 0.032 : 0.018, 8, true));
-      const rMat = track(
-        new THREE.ShaderMaterial({
-          vertexShader: RIBBON_VERTEX,
-          fragmentShader: RIBBON_FRAGMENT,
-          uniforms: {
-            uTime: { value: 0 },
-            uBaseColor: { value: new THREE.Color(i % 2 === 0 ? "#B9EBF6" : "#ACABF7") },
-            uPulseColor: { value: new THREE.Color(i % 2 === 0 ? "#E962FF" : "#F527E0") },
-            uSpeed: { value: 2.2 + (i % 5) * 0.45 },
-            uOffset: { value: i * 1.1 },
-          },
-          transparent: true,
-        })
-      );
-      ribbonMats.push(rMat);
-      computingGroup.add(new THREE.Mesh(tubeGeo, rMat));
-    }
+    computingGroup.add(compSphere);
     scene.add(computingGroup);
 
     // ------------------------------------------------------------------
-    // D. 02 ENGINEERING ORB: Multi-Shell Segmented Chrome Geodesic Armor + Plasma Gaps
+    // D. 02 ENGINEERING ORB (step_36): Massive Brushed-Silver Circuit-Panel Sphere
     // ------------------------------------------------------------------
     const engineeringGroup = new THREE.Group();
-    const engPlasma = new THREE.Mesh(
-      track(new THREE.IcosahedronGeometry(2.18, 3)),
+    const engUniforms = { uTime: { value: 0 } };
+    const engSphere = new THREE.Mesh(
+      track(new THREE.SphereGeometry(3.25, 64, 64)),
       track(
-        new THREE.MeshStandardMaterial({
-          color: "#0075FF",
-          emissive: "#2741F2",
-          emissiveIntensity: 0.9,
-          roughness: 0.2,
-          metalness: 0.4,
+        new THREE.ShaderMaterial({
+          vertexShader: ENG_VERTEX,
+          fragmentShader: ENG_FRAGMENT,
+          uniforms: engUniforms,
         })
       )
     );
-    const engShellA = new THREE.Mesh(
-      track(new THREE.IcosahedronGeometry(2.42, 2)),
-      track(
-        new THREE.MeshPhysicalMaterial({
-          color: "#E8F4FF",
-          roughness: 0.14,
-          metalness: 0.88,
-          clearcoat: 0.9,
-          flatShading: true,
-        })
-      )
-    );
-    const engShellB = new THREE.Mesh(
-      track(new THREE.IcosahedronGeometry(2.58, 1)),
-      track(
-        new THREE.MeshStandardMaterial({
-          color: "#F2FFFF",
-          emissive: "#0075FF",
-          emissiveIntensity: 0.35,
-          roughness: 0.16,
-          metalness: 0.82,
-          wireframe: true,
-        })
-      )
-    );
-    const engRing1 = new THREE.Mesh(
-      track(new THREE.TorusGeometry(3.05, 0.025, 16, 128)),
-      track(
-        new THREE.MeshStandardMaterial({
-          color: "#F2FFFF",
-          emissive: "#0075FF",
-          emissiveIntensity: 0.7,
-          metalness: 0.9,
-          roughness: 0.1,
-        })
-      )
-    );
-    engRing1.rotation.set(Math.PI * 0.38, 0.25, 0);
-    const engRing2 = new THREE.Mesh(
-      track(new THREE.TorusGeometry(3.22, 0.014, 12, 128)),
-      track(
-        new THREE.MeshBasicMaterial({
-          color: "#94C6EA",
-          transparent: true,
-          opacity: 0.6,
-        })
-      )
-    );
-    engRing2.rotation.set(-Math.PI * 0.28, -0.4, 0.2);
-    engineeringGroup.add(engPlasma, engShellA, engShellB, engRing1, engRing2);
+    engineeringGroup.add(engSphere);
     scene.add(engineeringGroup);
 
     // ------------------------------------------------------------------
-    // E. 03 BIOLOGY ORB: Cellular Iridescent Glass + 36 Bioluminescent Iris Filaments
+    // E. 03 BIOLOGY ORB (step_30): Translucent Cyan Hex-Mesh Sphere + Glowing Eye Iris
     // ------------------------------------------------------------------
     const biologyGroup = new THREE.Group();
     const bioUniforms = { uTime: { value: 0 } };
-    const bioCore = new THREE.Mesh(
-      track(new THREE.SphereGeometry(2.38, 64, 64)),
+    const bioHexSphere = new THREE.Mesh(
+      track(new THREE.SphereGeometry(2.85, 64, 64)),
       track(
         new THREE.ShaderMaterial({
-          vertexShader: BIO_VERTEX,
-          fragmentShader: BIO_FRAGMENT,
+          vertexShader: BIO_HEX_VERTEX,
+          fragmentShader: BIO_HEX_FRAGMENT,
           uniforms: bioUniforms,
           transparent: true,
           depthWrite: false,
         })
       )
     );
-    biologyGroup.add(bioCore);
+    biologyGroup.add(bioHexSphere);
 
-    const irisPalette = ["#60E2FF", "#8068FA", "#49FFFA"];
-    for (let i = 0; i < 36; i++) {
-      const angle = (i / 36) * Math.PI * 2;
+    // Bright glowing cyan-white radial eye-iris filament ring on upper-left face
+    const irisGroup = new THREE.Group();
+    irisGroup.position.set(-1.15, 0.85, 1.95);
+    irisGroup.lookAt(-2.6, 1.8, 5.0);
+    for (let i = 0; i < 48; i++) {
+      const a = (i / 48) * Math.PI * 2;
       const pts: THREE.Vector3[] = [];
-      for (let s = 0; s <= 18; s++) {
-        const u = s / 18;
-        const r = 0.55 + u * 1.75;
-        const swirl = angle + Math.sin(u * Math.PI) * 0.42;
-        const z = Math.cos(u * Math.PI) * 0.95;
-        pts.push(new THREE.Vector3(Math.cos(swirl) * r, Math.sin(swirl) * r, z));
+      for (let s = 0; s <= 12; s++) {
+        const u = s / 12;
+        const r = 0.36 + u * 0.62;
+        const ang = a + Math.sin(u * Math.PI) * 0.18;
+        pts.push(new THREE.Vector3(Math.cos(ang) * r, Math.sin(ang) * r, -u * 0.14));
       }
       const curve = new THREE.CatmullRomCurve3(pts);
-      const strandGeo = track(new THREE.TubeGeometry(curve, 24, 0.012, 6, false));
-      const strandMat = track(
-        new THREE.MeshBasicMaterial({
-          color: irisPalette[i % irisPalette.length],
-          transparent: true,
-          opacity: 0.62,
-          blending: THREE.AdditiveBlending,
-        })
-      );
-      biologyGroup.add(new THREE.Mesh(strandGeo, strandMat));
-    }
-    scene.add(biologyGroup);
-
-    // ------------------------------------------------------------------
-    // F. 04 CRYPTO ORB: Dispersive Glass Core + Dual 3,000-Node Constellations + 18 Arcs
-    // ------------------------------------------------------------------
-    const cryptoGroup = new THREE.Group();
-    const cryptoCore = new THREE.Mesh(
-      track(new THREE.SphereGeometry(1.85, 48, 48)),
-      track(
-        new THREE.MeshPhysicalMaterial({
-          color: "#F8E8FF",
-          roughness: 0.06,
-          metalness: 0.12,
-          iridescence: 0.95,
-          iridescenceIOR: 1.35,
-          clearcoat: 1.0,
-          transparent: true,
-          opacity: 0.68,
-        })
-      )
-    );
-    cryptoGroup.add(cryptoCore);
-
-    const cCount = 3000;
-    const cPos = new Float32Array(cCount * 3);
-    for (let i = 0; i < cCount; i++) {
-      const rad = i % 2 === 0 ? 2.38 : 2.98;
-      const th = Math.random() * Math.PI * 2;
-      const ph = Math.acos(2 * Math.random() - 1);
-      cPos[i * 3] = rad * Math.sin(ph) * Math.cos(th);
-      cPos[i * 3 + 1] = rad * Math.sin(ph) * Math.sin(th);
-      cPos[i * 3 + 2] = rad * Math.cos(ph);
-    }
-    const cGeo = track(new THREE.BufferGeometry());
-    cGeo.setAttribute("position", new THREE.BufferAttribute(cPos, 3));
-    const cryptoPts = new THREE.Points(
-      cGeo,
-      track(
-        new THREE.PointsMaterial({
-          color: "#EC8E70",
-          size: 0.045,
-          transparent: true,
-          opacity: 0.85,
-        })
-      )
-    );
-    cryptoGroup.add(cryptoPts);
-
-    for (let i = 0; i < 14; i++) {
-      const arc = new THREE.Mesh(
-        track(new THREE.TorusGeometry(2.55 + (i % 4) * 0.15, 0.009, 6, 96)),
+      const strand = new THREE.Mesh(
+        track(new THREE.TubeGeometry(curve, 14, 0.015, 5, false)),
         track(
           new THREE.MeshBasicMaterial({
-            color: i % 3 === 0 ? "#BEF7FF" : i % 3 === 1 ? "#EC8E70" : "#AF7FD2",
+            color: i % 3 === 0 ? "#FFFFFF" : i % 3 === 1 ? "#78F7FF" : "#A2B5FF",
             transparent: true,
-            opacity: 0.58,
+            opacity: 0.85,
+            blending: THREE.AdditiveBlending,
           })
         )
       );
-      arc.rotation.set(i * 0.45, i * 0.68, i * 0.31);
+      irisGroup.add(strand);
+    }
+    biologyGroup.add(irisGroup);
+    scene.add(biologyGroup);
+
+    // ------------------------------------------------------------------
+    // F. 04 CRYPTO ORB (step_34): Translucent Lavender Bubble + Starry White Core + Pink Arcs
+    // ------------------------------------------------------------------
+    const cryptoGroup = new THREE.Group();
+    const cryptoBubble = new THREE.Mesh(
+      track(new THREE.SphereGeometry(2.95, 64, 64)),
+      track(
+        new THREE.ShaderMaterial({
+          vertexShader: HERO_CORE_VERTEX,
+          fragmentShader: CRYPTO_GLASS_FRAGMENT,
+          transparent: true,
+          depthWrite: false,
+        })
+      )
+    );
+    cryptoGroup.add(cryptoBubble);
+
+    // Dense glowing white starry inner core (2,400 stars, r=1.45)
+    const innerCount = 2400;
+    const innerPos = new Float32Array(innerCount * 3);
+    for (let i = 0; i < innerCount; i++) {
+      const r = 0.85 + Math.random() * 0.72;
+      const th = Math.random() * Math.PI * 2;
+      const ph = Math.acos(2 * Math.random() - 1);
+      innerPos[i * 3] = r * Math.sin(ph) * Math.cos(th);
+      innerPos[i * 3 + 1] = r * Math.sin(ph) * Math.sin(th);
+      innerPos[i * 3 + 2] = r * Math.cos(ph);
+    }
+    const innerGeo = track(new THREE.BufferGeometry());
+    innerGeo.setAttribute("position", new THREE.BufferAttribute(innerPos, 3));
+    const cryptoInner = new THREE.Points(
+      innerGeo,
+      track(
+        new THREE.PointsMaterial({
+          color: "#FFFFFF",
+          size: 0.048,
+          transparent: true,
+          opacity: 0.92,
+          blending: THREE.AdditiveBlending,
+        })
+      )
+    );
+    cryptoGroup.add(cryptoInner);
+
+    // Outer pink/magenta starry shell (2,600 stars, r=2.65)
+    const outerCount = 2600;
+    const outerPos = new Float32Array(outerCount * 3);
+    for (let i = 0; i < outerCount; i++) {
+      const r = 2.0 + Math.random() * 0.92;
+      const th = Math.random() * Math.PI * 2;
+      const ph = Math.acos(2 * Math.random() - 1);
+      outerPos[i * 3] = r * Math.sin(ph) * Math.cos(th);
+      outerPos[i * 3 + 1] = r * Math.sin(ph) * Math.sin(th);
+      outerPos[i * 3 + 2] = r * Math.cos(ph);
+    }
+    const outerGeo = track(new THREE.BufferGeometry());
+    outerGeo.setAttribute("position", new THREE.BufferAttribute(outerPos, 3));
+    const cryptoOuter = new THREE.Points(
+      outerGeo,
+      track(
+        new THREE.PointsMaterial({
+          color: "#FF8AE2",
+          size: 0.042,
+          transparent: true,
+          opacity: 0.82,
+          blending: THREE.AdditiveBlending,
+        })
+      )
+    );
+    cryptoGroup.add(cryptoOuter);
+
+    // 2 soft glowing pink orbital light arcs
+    for (let i = 0; i < 2; i++) {
+      const arc = new THREE.Mesh(
+        track(new THREE.TorusGeometry(2.15 + i * 0.28, 0.045, 12, 80, Math.PI * 0.65)),
+        track(
+          new THREE.MeshBasicMaterial({
+            color: "#FF9EE8",
+            transparent: true,
+            opacity: 0.55,
+            blending: THREE.AdditiveBlending,
+          })
+        )
+      );
+      arc.rotation.set(i === 0 ? 0.5 : -0.6, i === 0 ? 0.3 : -0.4, i === 0 ? 0.2 : 3.2);
       cryptoGroup.add(arc);
     }
     scene.add(cryptoGroup);
 
     // ------------------------------------------------------------------
-    // G. 05 TEAM ORB: 640 Instanced Micro-Cubes in Latitude Rings + Godrays Halo
+    // G. 05 TEAM ORB (step_18): Giant Iridescent Mirrored Disco Ball (Latitude/Longitude Tiles)
     // ------------------------------------------------------------------
     const teamGroup = new THREE.Group();
-    const cubeCount = 640;
-    const teamInstanced = new THREE.InstancedMesh(
-      track(new THREE.BoxGeometry(0.145, 0.145, 0.145)),
-      track(
-        new THREE.MeshPhysicalMaterial({
-          color: "#090B11",
-          roughness: 0.18,
-          metalness: 0.85,
-          clearcoat: 0.8,
-          emissive: "#C489FA",
-          emissiveIntensity: 0.25,
-        })
-      ),
-      cubeCount
+    const discoRadius = 3.6;
+    const rings = 22;
+    const tileTransforms: Array<{
+      pos: THREE.Vector3;
+      normal: THREE.Vector3;
+      color: THREE.Color;
+      phase: number;
+    }> = [];
+
+    const tilePalette = [
+      "#FF7AC8",
+      "#FFD88A",
+      "#5D84D6",
+      "#36538A",
+      "#E5B2FF",
+      "#7AE0E6",
+      "#FF9D7E",
+      "#FFFFFF",
+    ];
+
+    for (let r = 1; r < rings; r++) {
+      const phi = (r / rings) * Math.PI;
+      const ringRadius = Math.sin(phi) * discoRadius;
+      const y = Math.cos(phi) * discoRadius;
+      const circumference = 2 * Math.PI * ringRadius;
+      const tilesInRing = Math.max(8, Math.round(circumference / 0.44));
+      for (let t = 0; t < tilesInRing; t++) {
+        const theta = (t / tilesInRing) * Math.PI * 2;
+        const pos = new THREE.Vector3(
+          Math.cos(theta) * ringRadius,
+          y,
+          Math.sin(theta) * ringRadius
+        );
+        const normal = pos.clone().normalize();
+        const palIdx =
+          Math.floor(Math.abs(Math.sin(r * 3.1 + t * 1.7) * 100)) %
+          tilePalette.length;
+        tileTransforms.push({
+          pos,
+          normal,
+          color: new THREE.Color(tilePalette[palIdx]),
+          phase: r * 0.4 + t * 0.25,
+        });
+      }
+    }
+
+    const tileGeo = track(new THREE.BoxGeometry(0.4, 0.4, 0.08));
+    const tileMat = track(
+      new THREE.MeshPhysicalMaterial({
+        color: "#FFFFFF",
+        roughness: 0.08,
+        metalness: 0.92,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.05,
+        iridescence: 0.9,
+      })
+    );
+    const discoInstanced = new THREE.InstancedMesh(
+      tileGeo,
+      tileMat,
+      tileTransforms.length
     );
     const dummy = new THREE.Object3D();
-    const baseCubeDirs: THREE.Vector3[] = [];
-    for (let i = 0; i < cubeCount; i++) {
-      const y = 1 - (i / (cubeCount - 1)) * 2;
-      const rAtY = Math.sqrt(Math.max(0, 1 - y * y));
-      const theta = goldenAngle * i;
-      baseCubeDirs.push(new THREE.Vector3(Math.cos(theta) * rAtY, y, Math.sin(theta) * rAtY));
-    }
-    teamGroup.add(teamInstanced);
+    tileTransforms.forEach((item, idx) => {
+      dummy.position.copy(item.pos);
+      dummy.lookAt(item.pos.clone().multiplyScalar(2));
+      dummy.updateMatrix();
+      discoInstanced.setMatrixAt(idx, dummy.matrix);
+      discoInstanced.setColorAt(idx, item.color);
+    });
+    discoInstanced.instanceMatrix.needsUpdate = true;
+    if (discoInstanced.instanceColor) discoInstanced.instanceColor.needsUpdate = true;
 
-    const teamHalo = new THREE.Mesh(
-      track(new THREE.SphereGeometry(3.1, 32, 32)),
-      track(
-        new THREE.ShaderMaterial({
-          vertexShader: HALO_VERTEX,
-          fragmentShader: HALO_FRAGMENT,
-          uniforms: {
-            uGlowColor: { value: new THREE.Color("#C489FA") },
-            uIntensity: { value: 0.6 },
-          },
-          side: THREE.BackSide,
-          transparent: true,
-          depthWrite: false,
-          blending: THREE.AdditiveBlending,
-        })
-      )
+    // Dark inner core behind mirror seams
+    const discoCore = new THREE.Mesh(
+      track(new THREE.SphereGeometry(discoRadius - 0.06, 32, 32)),
+      track(new THREE.MeshBasicMaterial({ color: "#1E1928" }))
     );
-    teamGroup.add(teamHalo);
+    teamGroup.add(discoCore, discoInstanced);
     scene.add(teamGroup);
 
     const orbMap: Record<WebGLThemeKey, THREE.Group> = {
@@ -923,9 +957,9 @@ export function BlueYardWebGL({
 
     const targetMouse = new THREE.Vector2(0, 0);
     const curMouse = new THREE.Vector2(0, 0);
-    const targetBg1 = new THREE.Color(BG_PALETTES.landing[0]);
-    const targetBg2 = new THREE.Color(BG_PALETTES.landing[1]);
-    const targetBg3 = new THREE.Color(BG_PALETTES.landing[2]);
+    const targetBg1 = new THREE.Color(BG_PALETTES.landing.c1);
+    const targetBg2 = new THREE.Color(BG_PALETTES.landing.c2);
+    const targetBg3 = new THREE.Color(BG_PALETTES.landing.c3);
 
     const onPointerMove = (e: PointerEvent) => {
       targetMouse.x = (e.clientX / window.innerWidth) * 2 - 1;
@@ -957,60 +991,76 @@ export function BlueYardWebGL({
 
       bgUniforms.uTime.value = elapsed;
       bgUniforms.uMouse.value.copy(curMouse);
-      coreUniforms.uTime.value = elapsed;
-      coreUniforms.uMouse.value.copy(curMouse);
-      shellUniforms.uTime.value = elapsed;
-      shellUniforms.uMouse.value.copy(curMouse);
-      flareUniforms.uTime.value = elapsed;
-      flareUniforms.uMouse.value.copy(curMouse);
+      heroCoreUniforms.uTime.value = elapsed;
+      heroCoreUniforms.uMouse.value.copy(curMouse);
+      heroShellUniforms.uTime.value = elapsed;
+      heroShellUniforms.uMouse.value.copy(curMouse);
+      heroFlareUniforms.uTime.value = elapsed;
+      heroFlareUniforms.uMouse.value.copy(curMouse);
+      compUniforms.uTime.value = elapsed;
+      engUniforms.uTime.value = elapsed;
       bioUniforms.uTime.value = elapsed;
-      ribbonMats.forEach((m) => {
-        m.uniforms.uTime.value = elapsed;
-      });
 
       const pal = BG_PALETTES[theme];
-      targetBg1.set(pal[0]);
-      targetBg2.set(pal[1]);
-      targetBg3.set(pal[2]);
-      bgUniforms.uColor1.value.lerp(targetBg1, 0.045);
-      bgUniforms.uColor2.value.lerp(targetBg2, 0.045);
-      bgUniforms.uColor3.value.lerp(targetBg3, 0.045);
+      targetBg1.set(pal.c1);
+      targetBg2.set(pal.c2);
+      targetBg3.set(pal.c3);
+      bgUniforms.uColor1.value.lerp(targetBg1, 0.055);
+      bgUniforms.uColor2.value.lerp(targetBg2, 0.055);
+      bgUniforms.uColor3.value.lerp(targetBg3, 0.055);
+      bgUniforms.uSatMix.value += (pal.satMix - bgUniforms.uSatMix.value) * 0.055;
 
-      // 4s power2.out intro animation for landing orb
-      const introT = Math.min(1, elapsed / 3.4);
-      const introEase = 1 - Math.pow(1 - introT, 2);
-      landingGroup.position.y = -4 * (1 - introEase);
-      landingGroup.position.z = 8 * (1 - introEase);
-      landingGroup.rotation.x = 2 * (1 - introEase);
-      landingGroup.rotation.y += 0.002 + dt * 0.14;
+      // Hero Sphere rises from bottom half (matching step_6_shot_1) and glides up smoothly on scroll
+      const introT = Math.min(1, elapsed / 2.2);
+      const introEase = 1 - Math.pow(1 - introT, 3);
+      const heroScroll = Math.min(1, s * 6.5);
+      landingGroup.position.y = THREE.MathUtils.lerp(-4.6, -2.55, introEase) + heroScroll * 2.1;
+      landingGroup.rotation.y += 0.002 + dt * 0.1;
 
-      const heroScroll = Math.min(1, s * 5.0);
-      let camX = THREE.MathUtils.lerp(0, 2.2, heroScroll);
-      let camY = THREE.MathUtils.lerp(1.4, -0.6, heroScroll);
-      let camZ = THREE.MathUtils.lerp(14.6, 12.0, heroScroll);
+      // Exact per-section camera framing matching the recording's left/right choreography
+      let camX = 0;
+      let camY = 0;
+      let camZ = 11.8;
 
-      if (theme === "computing" || theme === "biology") {
-        camX = -1.65;
-        camY = 0;
-        camZ = 11.4;
-      } else if (theme === "engineering" || theme === "crypto") {
-        camX = 1.65;
-        camY = 0;
-        camZ = 11.6;
-      } else if (theme === "team") {
-        camX = -1.25;
+      if (theme === "landing") {
+        camX = 0;
         camY = 0.2;
+        camZ = 11.4;
+      } else if (theme === "computing") {
+        // Orb on RIGHT (step_26)
+        camX = -2.1;
+        camY = 0.1;
         camZ = 10.6;
+      } else if (theme === "engineering") {
+        // Massive brushed-silver orb centered-slightly-left (step_36)
+        camX = 0.4;
+        camY = -0.15;
+        camZ = 10.2;
+      } else if (theme === "biology") {
+        // Cyan hex-mesh orb on RIGHT (step_30)
+        camX = -1.9;
+        camY = 0.15;
+        camZ = 10.8;
+      } else if (theme === "crypto") {
+        // Lavender glass + starry core orb on LEFT (step_34)
+        camX = 1.65;
+        camY = 0.0;
+        camZ = 10.8;
+      } else if (theme === "team") {
+        // Giant disco ball on far LEFT edge behind curved team dial (step_18)
+        camX = 3.2;
+        camY = 0.0;
+        camZ = 10.0;
       }
 
-      camera.position.x += (camX + curMouse.x * 0.65 - camera.position.x) * 0.05;
-      camera.position.y += (camY + curMouse.y * 0.45 - camera.position.y) * 0.05;
-      camera.position.z += (camZ - camera.position.z) * 0.05;
-      camera.lookAt(0, 0, 0);
+      camera.position.x += (camX + curMouse.x * 0.45 - camera.position.x) * 0.06;
+      camera.position.y += (camY + curMouse.y * 0.35 - camera.position.y) * 0.06;
+      camera.position.z += (camZ - camera.position.z) * 0.06;
+      camera.lookAt(camX * 0.55, 0, 0);
 
       (Object.keys(orbMap) as WebGLThemeKey[]).forEach((k) => {
         const targetS = k === theme ? 1 : 0;
-        orbScales[k] += (targetS - orbScales[k]) * 0.07;
+        orbScales[k] += (targetS - orbScales[k]) * 0.08;
         const grp = orbMap[k];
         if (orbScales[k] < 0.005) {
           grp.visible = false;
@@ -1020,34 +1070,21 @@ export function BlueYardWebGL({
         }
       });
 
-      computingGroup.rotation.y = elapsed * 0.22;
-      computingGroup.rotation.x = 0.18 + Math.sin(elapsed * 0.35) * 0.12;
+      computingGroup.rotation.y = elapsed * 0.16;
+      computingGroup.rotation.z = 0.12;
 
-      engineeringGroup.rotation.y = -elapsed * 0.2;
-      engShellA.rotation.x = elapsed * 0.14;
-      engShellB.rotation.z = -elapsed * 0.18;
+      engineeringGroup.rotation.y = -elapsed * 0.14;
+      engineeringGroup.rotation.x = 0.32 + Math.sin(elapsed * 0.25) * 0.08;
 
-      biologyGroup.rotation.y = elapsed * 0.18;
-      biologyGroup.rotation.x = Math.sin(elapsed * 0.45) * 0.2;
+      biologyGroup.rotation.y = elapsed * 0.12;
+      irisGroup.rotation.z = elapsed * 0.22;
 
-      cryptoGroup.rotation.y = elapsed * 0.18;
-      cryptoPts.rotation.x = -elapsed * 0.12;
+      cryptoGroup.rotation.y = elapsed * 0.14;
+      cryptoInner.rotation.y = -elapsed * 0.24;
+      cryptoOuter.rotation.x = elapsed * 0.09;
 
-      if (teamGroup.visible) {
-        for (let i = 0; i < cubeCount; i++) {
-          const dir = baseCubeDirs[i];
-          const beat =
-            1.0 +
-            0.12 * Math.sin(elapsed * 3.4 + dir.y * 6.0 + dir.x * 3.2) +
-            0.05 * Math.cos(elapsed * 2.1 - dir.z * 4.0);
-          dummy.position.copy(dir).multiplyScalar(2.38 * beat);
-          dummy.lookAt(0, 0, 0);
-          dummy.updateMatrix();
-          teamInstanced.setMatrixAt(i, dummy.matrix);
-        }
-        teamInstanced.instanceMatrix.needsUpdate = true;
-        teamGroup.rotation.y = elapsed * 0.16;
-      }
+      teamGroup.rotation.y = elapsed * 0.14;
+      teamGroup.rotation.x = 0.08;
 
       renderer?.render(scene, camera);
       rafId = requestAnimationFrame(animate);
