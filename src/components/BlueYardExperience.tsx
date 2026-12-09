@@ -17,7 +17,6 @@ import {
   ArrowUpIcon,
   BlueYardLogoSvg,
   ChevronIcon,
-  CubePreloader,
   HamburgerIcon,
   PixelChevronDown,
 } from "./BlueYardIcons";
@@ -62,8 +61,6 @@ function StaggeredCardGrid({
 }
 
 export function BlueYardExperience() {
-  const [loadProgress, setLoadProgress] = useState(0);
-  const [preloaderDone, setPreloaderDone] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [tickerOpen, setTickerOpen] = useState(true);
   const [activeTheme, setActiveTheme] = useState<WebGLThemeKey>("landing");
@@ -72,24 +69,10 @@ export function BlueYardExperience() {
   const [heroRevealed, setHeroRevealed] = useState(false);
   const lenisRef = useRef<Lenis | null>(null);
 
-  // 1. 3D Cube Preloader sequence (000% -> 100%)
+  // 1. No preloader — open directly on the sphere and reveal the headline on mount
   useEffect(() => {
-    let val = 0;
-    const interval = window.setInterval(() => {
-      val += 14 + Math.random() * 18;
-      if (val >= 100) {
-        setLoadProgress(100);
-        window.clearInterval(interval);
-        window.setTimeout(() => {
-          setPreloaderDone(true);
-          setHeroRevealed(true);
-        }, 200);
-      } else {
-        setLoadProgress(val);
-      }
-    }, 65);
-
-    return () => window.clearInterval(interval);
+    const id = window.requestAnimationFrame(() => setHeroRevealed(true));
+    return () => window.cancelAnimationFrame(id);
   }, []);
 
   // 2. Lenis smooth scroll + GSAP ScrollTrigger card choreography
@@ -203,8 +186,6 @@ export function BlueYardExperience() {
 
   return (
     <div id="top" className="relative min-h-screen text-[#090b11]/80">
-      {/* 1. 3D Rotating Cube Preloader */}
-      <CubePreloader progress={loadProgress} done={preloaderDone} />
 
       {/* 2. Fixed Full-Viewport Three.js WebGL Shader Canvas */}
       <BlueYardWebGL activeTheme={activeTheme} scrollProgress={scrollProgress} />
